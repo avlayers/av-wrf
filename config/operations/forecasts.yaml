@@ -42,4 +42,5 @@ runs:
     image_name: av-wrf-solver
     consumer_repository: avlayers/av-layers
     consumer_model: wrf-va-1km
-    consumer_environment: staging
+    # Staging reads its own R2 bucket and never sees this store's receipt.
+    consumer_environment: production
