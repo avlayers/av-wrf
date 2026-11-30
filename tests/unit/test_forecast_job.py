@@ -23,12 +23,9 @@ from av_wrf.runner import load_bundle  # noqa: E402
 _OPS = ROOT / "config" / "operations" / "forecasts.yaml"
 _SOLVE_FAMILIES = (
     "c8g.8xlarge",
-    "c7g.8xlarge",
-    "m7g.8xlarge",
     "c9g.8xlarge",
     "m8g.8xlarge",
     "m9g.8xlarge",
-    "r7g.8xlarge",
     "r8g.8xlarge",
 )
 
@@ -43,7 +40,7 @@ class TestSolverFamilies(unittest.TestCase):
             label = workflow.split(f"\n  {job}:", 1)[1].split("runs-on=", 1)[1].split("\n", 1)[0]
             self.assertIn(f"/family={'+'.join(_RESTORE_FAMILIES)}/", label)
 
-    def test_allowlist_is_graviton3_or_newer_8xlarge(self) -> None:
+    def test_allowlist_is_graviton4_or_newer_8xlarge(self) -> None:
         for target in load_targets(_OPS):
             self.assertEqual(target.families, _SOLVE_FAMILIES)
             self.assertEqual(target.vcpus, 32)
@@ -120,6 +117,9 @@ class TestSolverFamilies(unittest.TestCase):
     def test_other_cpus_are_rejected(self) -> None:
         rejected = (
             ["c6g.8xlarge"],
+            ["c7g.8xlarge"],
+            ["m7g.8xlarge"],
+            ["r7g.8xlarge"],
             ["c8gd.8xlarge"],
             ["c7i.8xlarge"],
             ["c8g.16xlarge"],

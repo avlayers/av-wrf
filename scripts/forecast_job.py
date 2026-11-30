@@ -14,10 +14,10 @@ GEOG_CACHE_KEY = "wps-geog-high-res-v1"
 _MANIFEST = "MANIFEST.txt"
 _SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # Numeric size times 4 is the vCPU count (8xlarge is 32). Matching names are
-# EBS-only arm64 types on Graviton3, Graviton4, and Graviton5. The solver
-# image is armv8.2-a+fp16+dotprod, which those CPUs implement. Generation 6
-# stays outside this pool because its throughput can miss the job cap.
-_SOLVER_TYPE = re.compile(r"[cmr][789]g\.([0-9]+)xlarge")
+# EBS-only arm64 types on Graviton4 and Graviton5. The solver image is
+# armv8.2-a+fp16+dotprod, which those CPUs implement. Graviton3 stays out:
+# a c7g solve cost more and ran a third longer than the same solve on c8g.
+_SOLVER_TYPE = re.compile(r"[cmr][89]g\.([0-9]+)xlarge")
 _SOLVER_SIZES = frozenset({2, 4, 8, 12, 16, 24, 48})
 _ENVIRONMENTS = frozenset({"staging", "production"})
 
@@ -180,7 +180,7 @@ def _families(item: dict[str, object], vcpus: int) -> tuple[str, ...]:
         raise ValueError("families must be a non-empty list")
     names = tuple(entry.strip() for entry in raw if isinstance(entry, str) and entry.strip())
     if len(names) != len(raw) or any(_family_vcpus(name) != vcpus for name in names):
-        raise ValueError("families must be Graviton3, Graviton4, or Graviton5 types of vcpus")
+        raise ValueError("families must be Graviton4 or Graviton5 types of vcpus")
     return names
 
 

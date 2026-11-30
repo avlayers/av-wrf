@@ -9,12 +9,9 @@ runs:
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
       - c8g.8xlarge
-      - c7g.8xlarge
-      - m7g.8xlarge
       - c9g.8xlarge
       - m8g.8xlarge
       - m9g.8xlarge
-      - r7g.8xlarge
       - r8g.8xlarge
     vcpus: 32
     mpi_ranks: 24
@@ -28,16 +25,13 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # Same planning cap as the 3 km run until this solve records its wall time.
+    # A fixed-step c8g solve took 1h34m; re-plan from the first adaptive run.
     estimate_minutes: 240
     families:
       - c8g.8xlarge
-      - c7g.8xlarge
-      - m7g.8xlarge
       - c9g.8xlarge
       - m8g.8xlarge
       - m9g.8xlarge
-      - r7g.8xlarge
       - r8g.8xlarge
     vcpus: 32
     mpi_ranks: 24

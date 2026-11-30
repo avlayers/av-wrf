@@ -392,11 +392,36 @@ jobs:
           if [[ -f "$SCRATCH/solve-peak-bytes.txt" ]]; then
             peak=$(cat "$SCRATCH/solve-peak-bytes.txt")
           fi
+          # Adaptive steps vary; report the finest domain's step count, dt range, and
+          # the share of steps at the largest dt. Output-time alignment shortens some.
+          steps=missing
+          rsl="$SCRATCH/bundle/solve/$PRODUCT/${PARTITION//\//_}/$ATTEMPT/rsl.error.0000"
+          if [[ ! -f "$rsl" ]]; then
+            rsl=$(find "$SCRATCH/bundle/solve" -name rsl.error.0000 -print -quit 2>/dev/null || true)
+          fi
+          # A wrfout cache hit restores the earlier solve's log; skip it.
+          if [[ -n "$rsl" && "$CACHE_HIT" != "wrfout" ]]; then
+            # Only adaptive runs print "(dt= x)" on each step line.
+            steps=$(awk '/Timing for main \(dt=/ {
+                for (i = 1; i < NF; i++) if ($i == "domain") d = $(i + 1) + 0
+                match($0, /\(dt= *[0-9.]+/)
+                dt = substr($0, RSTART + 4, RLENGTH - 4) + 0; n[d]++; s[d] += dt
+                if (!(d in lo) || dt < lo[d]) lo[d] = dt
+                if (dt > hi[d]) { hi[d] = dt; at[d] = 0 }
+                if (dt == hi[d]) at[d]++
+                if (d > top) top = d
+              } END {
+                if (top) printf "%d on d%02d, dt min %.2f mean %.2f max %.2f s, %.0f%% at max",
+                  n[top], top, lo[top], s[top] / n[top], hi[top], 100 * at[top] / n[top]
+              }' "$rsl") || steps=unreadable
+            steps=${steps:-fixed-step}
+          fi
           {
             echo "### Solve measurement"
             echo "Wall seconds: ${seconds}"
             echo "Sampled peak container memory bytes: ${peak}"
             echo "MPI ranks: ${RANKS}"
+            echo "Solver steps: ${steps:-missing}"
             echo "Runner: ${RUNS_ON_INSTANCE_TYPE:-missing}"
             echo "Lifecycle: ${RUNS_ON_INSTANCE_LIFECYCLE:-missing}"
             echo "Zone: ${RUNS_ON_AWS_AZ:-missing}"

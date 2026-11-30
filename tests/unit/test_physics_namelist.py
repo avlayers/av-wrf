@@ -43,6 +43,8 @@ class TestPhysicsNamelist(unittest.TestCase):
         single = adaptive_domains(sci, 1)
         self.assertEqual(single["adaptation_domain"], 1)
         self.assertEqual(single["target_cfl"], 1.2)
+        self.assertEqual(single["max_step_increase_pct"], 5)
+        self.assertEqual(nested["max_step_increase_pct"], (5, 51))
 
     def test_nested_ysu_and_drag_options_reach_each_domain(self) -> None:
         bundle = load_bundle(ROOT / "config", _product())
@@ -78,9 +80,28 @@ class TestPhysicsNamelist(unittest.TestCase):
             validate_science_profile(dataclasses.replace(b.science, sf_sfclay_physics=1), b.domain)
         with self.assertRaisesRegex(ValueError, "coupling requires icloud=1"):
             validate_science_profile(dataclasses.replace(b.science, icloud=3), b.domain)
-        with self.assertRaisesRegex(ValueError, "Adaptive steps"):
-            validate_science_profile(dataclasses.replace(b.science, max_time_step_s=24), b.domain)
         self.assertEqual(b.science.bl_pbl_physics, 5)
+
+    def test_adaptive_cap_admits_8dx_and_rejects_beyond(self) -> None:
+        b = load_bundle(ROOT / "config", _product())
+        self.assertTrue(b.science.use_adaptive_time_step)
+        cap = int(8 * min(b.domain.dx_m, b.domain.dy_m) / 1000.0)
+        validate_science_profile(dataclasses.replace(b.science, max_time_step_s=cap), b.domain)
+        over_cap = dataclasses.replace(b.science, max_time_step_s=cap + 1)
+        fast_start = dataclasses.replace(b.science, time_step_s=cap, max_time_step_s=cap)
+        for bad, why in ((over_cap, "8\\*dx"), (fast_start, "6\\*dx_phys")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                validate_science_profile(bad, b.domain)
+
+    def test_same_spacing_science_profiles_differ_only_in_step_policy(self) -> None:
+        # Operational and comparison suites at one spacing share physics; only clocks differ.
+        steps = {"profile_id", "use_adaptive_time_step", "min_time_step_s", "max_time_step_s"}
+        by_dx: dict[float, dict[str, object]] = {}
+        for path in sorted((ROOT / "config" / "products").glob("*.yaml")):
+            b = load_bundle(ROOT / "config", path.stem)
+            fields = {k: v for k, v in dataclasses.asdict(b.science).items() if k not in steps}
+            with self.subTest(product=path.stem):
+                self.assertEqual(by_dx.setdefault(b.domain.dx_m, fields), fields)
 
 
 if __name__ == "__main__":
