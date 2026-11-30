@@ -216,7 +216,9 @@ def adaptive_domains(science: ScienceProfile, ratio: int) -> dict[str, NamelistV
         "adaptation_domain": max_dom,
         "target_cfl": per_domain(science.target_cfl, max_dom),
         "target_hcfl": per_domain(science.target_hcfl, max_dom),
-        "max_step_increase_pct": (5, 51) if nested else 51,
+        # README.namelist: 5% on d01, 51% on nests. After an output-aligned short step the
+        # next CFL reads low, so a lone d01 growing 51% can overshoot (adapt_timestep_em.F).
+        "max_step_increase_pct": (5, 51) if nested else 5,
         "starting_time_step": step(science.time_step_s),
         "min_time_step": step(science.min_time_step_s),
         "max_time_step": step(science.max_time_step_s),

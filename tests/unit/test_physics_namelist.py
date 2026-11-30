@@ -43,6 +43,8 @@ class TestPhysicsNamelist(unittest.TestCase):
         single = adaptive_domains(sci, 1)
         self.assertEqual(single["adaptation_domain"], 1)
         self.assertEqual(single["target_cfl"], 1.2)
+        self.assertEqual(single["max_step_increase_pct"], 5)
+        self.assertEqual(nested["max_step_increase_pct"], (5, 51))
 
     def test_nested_ysu_and_drag_options_reach_each_domain(self) -> None:
         bundle = load_bundle(ROOT / "config", _product())
