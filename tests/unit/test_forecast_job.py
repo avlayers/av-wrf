@@ -1,4 +1,4 @@
-"""Solver families stay on the ARM image's Graviton generations."""
+"""Forecast jobs stay on the ARM image's Graviton types and their sized EBS volumes."""
 
 from __future__ import annotations
 
@@ -32,8 +32,17 @@ _SOLVE_FAMILIES = (
     "r8g.8xlarge",
 )
 
+# Full EBS-only names. See the forecast.yml header for why bare families fail.
+_RESTORE_FAMILIES = ("m8g.large", "m9g.large", "m7g.large", "t4g.large")
+
 
 class TestSolverFamilies(unittest.TestCase):
+    def test_restore_jobs_pin_ebs_only_types(self) -> None:
+        workflow = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
+        for job in ("prepare", "publish"):
+            label = workflow.split(f"\n  {job}:", 1)[1].split("runs-on=", 1)[1].split("\n", 1)[0]
+            self.assertIn(f"/family={'+'.join(_RESTORE_FAMILIES)}/", label)
+
     def test_allowlist_is_graviton3_or_newer_8xlarge(self) -> None:
         for target in load_targets(_OPS):
             self.assertEqual(target.families, _SOLVE_FAMILIES)

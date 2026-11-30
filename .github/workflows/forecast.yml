@@ -16,6 +16,9 @@ name: forecast
 # (Fleet enable_ecr = true). Mirror waits for the solver tag that images.yml
 # pushes on main, and starts that workflow when it is idle. Do not raise the
 # 1.5 timeout multiplier; change the instance after measurement.
+# Prepare and publish pin full EBS-only type names. A bare family such as m9g
+# also matches m9gd, and RunsOn moves /home/runner onto that type's local NVMe,
+# so the volume label stops sizing the workspace that holds the cache restore.
 
 on:
   schedule:
@@ -262,7 +265,7 @@ jobs:
       github.ref == 'refs/heads/main' && needs.mirror.result == 'success'
       && needs.gate.outputs.count != '0'
     runs-on: >-
-      runs-on=${{ github.run_id }}/runner=2cpu-linux-arm64/ram=8/volume=120gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
+      runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=120gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
     timeout-minutes: 45
     defaults:
       run:
@@ -425,7 +428,7 @@ jobs:
       && needs.gate.outputs.count != '0'
     environment: forecast
     runs-on: >-
-      runs-on=${{ github.run_id }}/runner=2cpu-linux-arm64/ram=8/volume=${{ matrix.run.volume }}/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
+      runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=${{ matrix.run.volume }}/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
     timeout-minutes: 30
     defaults:
       run:
@@ -466,7 +469,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$HIT" != "true" ]]; then
-            echo "::error::Solved bundle cache missed"
+            # actions/cache turns a failed extract into a warning and a miss.
+            df -h "$GITHUB_WORKSPACE"
+            echo "::error::Solved bundle restore missed on ${RUNS_ON_INSTANCE_TYPE:-unknown}." \
+              "Check the restore step for a Failed to restore warning."
             exit 1
           fi
       - name: Pull the mirrored solver digest
