@@ -1,8 +1,7 @@
-"""Solver families stay on the ARM image's Graviton generations."""
+"""Forecast jobs stay on the ARM image's Graviton types and their sized EBS volumes."""
 
 from __future__ import annotations
 
-import re
 import sys
 import tempfile
 import unittest
@@ -33,8 +32,17 @@ _SOLVE_FAMILIES = (
     "r8g.8xlarge",
 )
 
+# Full EBS-only names. See the forecast.yml header for why bare families fail.
+_RESTORE_FAMILIES = ("m8g.large", "m9g.large", "m7g.large", "t4g.large")
+
 
 class TestSolverFamilies(unittest.TestCase):
+    def test_restore_jobs_pin_ebs_only_types(self) -> None:
+        workflow = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
+        for job in ("prepare", "publish"):
+            label = workflow.split(f"\n  {job}:", 1)[1].split("runs-on=", 1)[1].split("\n", 1)[0]
+            self.assertIn(f"/family={'+'.join(_RESTORE_FAMILIES)}/", label)
+
     def test_allowlist_is_graviton3_or_newer_8xlarge(self) -> None:
         for target in load_targets(_OPS):
             self.assertEqual(target.families, _SOLVE_FAMILIES)
@@ -44,16 +52,6 @@ class TestSolverFamilies(unittest.TestCase):
             self.assertLess(len(label), 256)
             self.assertIn("/cpu=32/image=ubuntu24-full-arm64/", label)
             self.assertIn("spot=true", label)
-
-    def test_restore_jobs_stay_on_the_sized_ebs_volume(self) -> None:
-        # Bare families such as m9g match m9gd, whose local NVMe takes /home/runner.
-        workflow = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
-        for job in ("prepare", "publish"):
-            label = workflow.split(f"\n  {job}:", 1)[1].split("runs-on=", 1)[1].split("\n", 1)[0]
-            names = re.search(r"/family=([^/]+)/volume=", label)
-            assert names is not None, label
-            for name in names.group(1).split("+"):
-                self.assertRegex(name, r"^[cmrt][4-9]g\.(large|[0-9]*xlarge)$")
 
     def test_ten_utc_run_is_scheduled_and_notifies(self) -> None:
         target = next(

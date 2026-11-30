@@ -469,7 +469,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$HIT" != "true" ]]; then
-            echo "::error::Solved bundle cache missed"
+            # actions/cache turns a failed extract into a warning and a miss.
+            df -h "$GITHUB_WORKSPACE"
+            echo "::error::Solved bundle restore missed on ${RUNS_ON_INSTANCE_TYPE:-unknown}." \
+              "Check the restore step for a Failed to restore warning."
             exit 1
           fi
       - name: Pull the mirrored solver digest
