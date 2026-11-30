@@ -71,7 +71,7 @@ class TestSolverFamilies(unittest.TestCase):
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0].product_id, target.product_id)
         self.assertTrue(jobs[0].notify)
-        self.assertEqual(jobs[0].consumer_environment, "staging")
+        self.assertEqual(jobs[0].consumer_environment, "production")
         self.assertIn("matrix.run.notify == true", workflow)
         bundle = load_bundle(ROOT / "config", target.product_id)
         origin = parse_iso_utc(jobs[0].cycle_iso)
