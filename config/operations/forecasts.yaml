@@ -25,7 +25,7 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # Measured fixed-step solves took 1h34m to 2h05m; re-plan from the first adaptive run.
+    # A fixed-step c8g solve took 1h34m; re-plan from the first adaptive run.
     estimate_minutes: 240
     families:
       - c8g.8xlarge

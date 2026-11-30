@@ -187,9 +187,9 @@ their respective sides of the Zarr v3 contract:
   `target_cfl = 1.2`, `target_hcfl = 0.84`):** WRF exempts adaptive steps from
   its `6 s/km` check and sets acoustic substeps from each step;
   [`physics_namelist`](../src/av_wrf/core/physics_namelist.py) owns admission
-  bounds. Registry `max_domains` arrays
-  (`target_cfl`, `target_hcfl`, `min/max_time_step`, `starting_time_step`) carry
-  one value per domain; `use_adaptive_time_step`, `step_to_output_time`, and
+  bounds. Registry `max_domains` arrays (`target_cfl`, `target_hcfl`,
+  `min/max_time_step`, `starting_time_step`, `max_step_increase_pct`) carry one
+  value per domain; `use_adaptive_time_step`, `step_to_output_time`, and
   `adaptation_domain` stay scalar. `ICLOUD` and `ICLOUD_BL` are also scalar.
   Shin-Hong mixing and gravity-wave drag options carry one value per domain.
 - **Concentric 1-way nest:** GFS `0.25°` and IFS `0.1°` exceed `3.5 x` the
