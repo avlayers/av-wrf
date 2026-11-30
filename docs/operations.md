@@ -29,12 +29,12 @@ The solver label lists the 32-vCPU EBS `8xlarge` types `c8g`, `c7g`, `m7g`,
 List order is the on-demand fallback, starting at `c8g.8xlarge`. The
 published solver image is `armv8.2-a+fp16+dotprod`, which those CPUs
 implement. The first real run is the calibration. Its job summary records
-wall time, sampled container memory, MPI ranks, the runner type and
-lifecycle, and which cache hit. Replace the planning estimate from that
-measurement. Do not raise the 1.5 job-timeout multiplier; change the
-instance instead. Solve restores the wrfout cache before `wrf.exe` and
-skips the solver when that restore matches its size manifest. Publish
-fails when the wrfout cache misses.
+wall time, sampled container memory, MPI ranks, the finest domain's adaptive
+step count and dt range, the runner type and lifecycle, and which cache
+hit. Replace the planning estimate from that measurement. Do not raise the
+1.5 job-timeout multiplier; change the instance instead. Solve restores the
+wrfout cache before `wrf.exe` and skips the solver when that restore matches
+its size manifest. Publish fails when the wrfout cache misses.
 
 ## Environment
 

@@ -12,8 +12,9 @@ Assumptions & High-Mountain Coordinate Math (Skamarock et al. 2019 NCAR/TN-556+S
    any model level at or below `20.0 m` AGL. Both `validate_vertical_column` and
    `validate_frame_columns` require `level[0] > 20.0 m` AGL and count only usable levels in
    `(20.0, 2000.0]` m AGL toward `min_bl_levels_2km_agl`.
-4. Solver integration stability is gated on `time_step <= 6 * dx_phys`, `rsl.error.*` CFL checks,
-   and `wrf.exe` completion; output-frame `max_cfl` is recorded as a finite non-negative diagnostic.
+4. Solver integration stability is gated on `core.physics_namelist` step admission,
+   `rsl.error.*` CFL checks, and `wrf.exe` completion; output-frame `max_cfl` is recorded as a
+   finite non-negative diagnostic.
 
 References:
 - WRF level construction:

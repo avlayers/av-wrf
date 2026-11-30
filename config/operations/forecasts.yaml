@@ -28,7 +28,7 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # Same planning cap as the 3 km run until this solve records its wall time.
+    # Measured fixed-step solves took 1h34m to 2h05m; re-plan from the first adaptive run.
     estimate_minutes: 240
     families:
       - c8g.8xlarge

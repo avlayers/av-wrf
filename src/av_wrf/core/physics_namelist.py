@@ -43,10 +43,20 @@ def _validate_dynamics(science: ScienceProfile, domain: DomainProfile) -> None:
             f"time_step_s ({science.time_step_s}) exceeds 6*dx_phys ({max_dt_s:.2f}s, "
             f"m_max={m_max:.4f})"
         )
+    # WRF skips its d01 6 s/km fatal check under adaptive steps and defaults the cap to
+    # NINT(8*dx_km) (dyn_em/start_em.F). The per-step CFL that drives the step applies
+    # map factors (dyn_em/module_big_step_utilities_em.F w_damp).
+    max_adaptive_s = 8.0 * min(domain.dx_m, domain.dy_m) / 1000.0
     if science.use_adaptive_time_step and not (
-        0 < science.min_time_step_s <= science.time_step_s <= science.max_time_step_s <= max_dt_s
+        0
+        < science.min_time_step_s
+        <= science.time_step_s
+        <= science.max_time_step_s
+        <= max_adaptive_s
     ):
-        raise ValueError(f"Adaptive steps require 0 < min <= start <= max <= {max_dt_s:.2f}s")
+        raise ValueError(
+            f"Adaptive steps require 0 < min <= start <= max <= 8*dx ({max_adaptive_s:.2f}s)"
+        )
 
 
 def _validate_physics_compatibility(science: ScienceProfile) -> None:  # noqa: C901
