@@ -9,12 +9,9 @@ runs:
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
       - c8g.8xlarge
-      - c7g.8xlarge
-      - m7g.8xlarge
       - c9g.8xlarge
       - m8g.8xlarge
       - m9g.8xlarge
-      - r7g.8xlarge
       - r8g.8xlarge
     vcpus: 32
     mpi_ranks: 24
@@ -32,12 +29,9 @@ runs:
     estimate_minutes: 240
     families:
       - c8g.8xlarge
-      - c7g.8xlarge
-      - m7g.8xlarge
       - c9g.8xlarge
       - m8g.8xlarge
       - m9g.8xlarge
-      - r7g.8xlarge
       - r8g.8xlarge
     vcpus: 32
     mpi_ranks: 24
