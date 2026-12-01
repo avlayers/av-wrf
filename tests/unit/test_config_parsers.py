@@ -31,6 +31,7 @@ class TestConfigParsers(TestCase):
         self.assertEqual(domain.nest_trigger_ratio, 3.5)
         self.assertEqual(domain.lai_source, "modis_lai")
         self.assertEqual(domain.varsso_source, "30s")
+        self.assertEqual(domain.terrain_smooth_passes, 1)
         self.assertEqual(domain.ocean_seeds_lat_lon_deg, ())
 
     def test_ocean_seed_pairs_accept_empty_and_preserve_latitude_longitude_order(self) -> None:

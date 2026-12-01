@@ -146,10 +146,12 @@ class TestPost3d(unittest.TestCase):
             _snap_groomed_column(self.raw, column, psfc, 0, 15, self.domain.dzbot_m)
             return column
 
-        snapped = run(2, 261.0)
+        with self.assertWarnsRegex(RuntimeWarning, "2 cells past the half-layer bound"):
+            snapped = run(2, 261.0)
         self.assertEqual(float(snapped[0, 0, 0]), 88_920.0)
         self.assertTrue(bool(np.all(snapped[1:] < snapped[:-1])))
-        cascaded = run(1, 544.0, above=88_966.0)
+        with self.assertWarnsRegex(RuntimeWarning, "snapped at"):
+            cascaded = run(1, 544.0, above=88_966.0)
         self.assertEqual((float(cascaded[0, 0, 0]), float(cascaded[1, 0, 0])), (88_920.0, 88_919.5))
         for crossed, gap in ((3, 261.0), (1, 1_800.0)):
             with (

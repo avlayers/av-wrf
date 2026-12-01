@@ -16,6 +16,7 @@ from av_wrf.core import (
     compile_geogrid_namelist_sections,
     compile_wps_namelist_sections,
     compile_wrf_run_namelist,
+    geogrid_table_text,
     render_fortran_namelist,
     resolve_cycle_window,
     validate_domain_profile,
@@ -77,9 +78,12 @@ def run_geogrid(
     nested = len(profiles) > 1
     work_dir.mkdir(parents=True, exist_ok=False)
     (work_dir / "geogrid").mkdir()
-    _link_file(
-        solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid" / "GEOGRID.TBL"
-    )
+    stock, table = solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid"
+    if b.domain.terrain_smooth_passes == 1:
+        _link_file(stock, table / "GEOGRID.TBL")
+    else:
+        text = geogrid_table_text(stock.read_text("utf-8"), b.domain.terrain_smooth_passes)
+        (table / "GEOGRID.TBL").write_text(text, encoding="utf-8")
     wps_txt = render_fortran_namelist(compile_geogrid_namelist_sections(b.domain, nested=nested))
     (work_dir / "namelist.wps").write_text(wps_txt, encoding="utf-8")
     _run_native([str(exe)], work_dir, timeout_s)
