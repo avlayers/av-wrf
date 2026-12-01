@@ -102,7 +102,7 @@ def run_geogrid(
     for (tag, profile), path in zip(profiles, geo_files, strict=True):
         if not path.is_file():
             raise FileNotFoundError(f"geogrid did not produce geo_em.{tag}.nc")
-        if profile.terrain_max_slope_deg > 0.0:
+        if profile.terrain_max_slope_deg != 0.0:
             limit_geo_em_slope(path, profile)
         validate_geo_em(path, profile, lake_depth=b.science.sf_lake_physics == 1, repair=True)
     if not nested:

@@ -48,3 +48,17 @@ def test_slope_limit_moves_only_over_steep_land_and_reports_it(
     sealed = path.read_bytes()
     limit_geo_em_slope(path, limited)
     assert path.read_bytes() == sealed
+
+
+def test_slope_limit_fails_when_inland_terrain_stays_past_the_limit(
+    geography: tuple[Path, DomainProfile], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, domain = geography
+    with netCDF4.Dataset(str(path), "r+") as ds:
+        ds["HGT_M"][0, 4, 6] = 4000.0
+    before = _read_fields(path)["HGT_M"].astype(np.float64)
+    monkeypatch.setattr("av_wrf.runner.geog.limit_terrain_step", lambda *_: (before, 0))
+    with pytest.raises(ValueError, match="past the slope limit"):
+        limit_geo_em_slope(path, replace(domain, terrain_max_slope_deg=24.0))
+    with pytest.raises(ValueError, match="between 5 and 45"):
+        limit_geo_em_slope(path, replace(domain, terrain_max_slope_deg=-1.0))

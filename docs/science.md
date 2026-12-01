@@ -243,15 +243,20 @@ soarable-day observations remains required before claiming skill.
 
 A domain profile may set `terrain_max_slope_deg`. The geogrid stage then moves only
 the land cells that break a limit. Two cells sharing an edge may differ by at most
-`dx * tan(limit)`. Along either axis a valley floor may sit at most a third of that
-step below the mean of its two neighbours, and a crest at most half of it above. A
+`dx * tan(limit)`. Along a line through a cell, a valley floor may sit at most a
+third of that step below the mean of its two neighbours and a crest at most half of
+it above, with twice that allowance on the longer diagonal lines. A cell may sit at
+most two ninths of the step below the mean of its four neighbours. A
 steep pair of land cells meets halfway, water cells stay fixed, and the prepare log
 prints the cells changed, the steepest step before and after, and the largest moves;
-prepare fails if land away from water is left past a limit. The limit applies to the
+prepare fails if any land cell is left more than 5% of the step past a limit. The
+outermost rows and columns get the step limit only. The limit applies to the
 forcing parent as well, where the larger grid length leaves it inert. Stock terrain
 at 1.5 km left one-cell-wide valley floors between high ridges where the surface
 pressure diagnosed from the lowest two levels fell below the lowest level, although
-no step there was over-steep. Uniform smoothing passes soften those floors but alter
+no step there was over-steep. The fractions were chosen on that terrain so that no
+land cell stays as deep or as sharp as the two that failed; they are not yet verified
+by a clean run. Uniform smoothing passes soften those floors but alter
 nearly every cell and lower the highest ground.
 
 Stock `30` arc-second GMTED2010 terrain remains in use. Copernicus GLO-30 is

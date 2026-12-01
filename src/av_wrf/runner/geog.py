@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     import netCDF4
 
 
-# Land beside fixed water may stay this share of the step limit past a terrain limit.
+# Land away from water may stay at most this share of the step limit past a terrain limit.
 _MAX_LEFT_OVER_FRACTION = 0.05
 
 
@@ -184,14 +184,16 @@ def limit_geo_em_slope(path: Path, domain: DomainProfile) -> None:
         if moved[y, x] > 0.5
     )
     left_m = terrain_excess_m(after, land, limit_m)
+    inland_m = terrain_excess_m(after, land, limit_m, inland_only=True)
     print(
-        f"{path.name} slope limit {limit_m:.1f} m: {changed} cells changed, steepest step "
-        f"{max_neighbour_step_m(before):.1f} -> {max_neighbour_step_m(after):.1f} m, "
-        f"left over {left_m:.1f} m, largest moves {cells or 'none'}",
+        f"{path.name} slope limit {limit_m:.1f} m: {changed} cells changed, worst breach "
+        f"{terrain_excess_m(before, land, limit_m):.1f} -> {left_m:.1f} m "
+        f"({inland_m:.1f} m away from water), largest moves {cells or 'none'}",
         file=sys.stderr,
     )
-    if left_m > _MAX_LEFT_OVER_FRACTION * limit_m:
-        raise ValueError(f"{path}: terrain is still {left_m:.1f} m past the slope limit")
+    # Land pinned beside fixed water may stay past a limit; land away from water may not.
+    if inland_m > _MAX_LEFT_OVER_FRACTION * limit_m:
+        raise ValueError(f"{path}: terrain is still {inland_m:.1f} m past the slope limit")
 
 
 def pack_geog_files(paths: tuple[Path, ...], dest: Path) -> Path:

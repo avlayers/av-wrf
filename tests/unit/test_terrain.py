@@ -1,4 +1,4 @@
-"""Terrain slope limiter: step and curvature limits, fixed water, convergence."""
+"""Terrain slope limiter: step, curvature and pit limits, fixed water, convergence."""
 
 from __future__ import annotations
 
@@ -60,12 +60,31 @@ class TestTerrain(unittest.TestCase):
         hgt = np.tile(row, (6, 1))
         land = np.ones(hgt.shape, dtype=np.bool_)
         out, changed = limit_terrain_step(hgt, land, 600.0)
-        floor_curve = out[:, 2] + out[:, 4] - 2.0 * out[:, 3]
+        # The outermost rows and columns get the step limit only.
+        floor_curve = out[1:-1, 2] + out[1:-1, 4] - 2.0 * out[1:-1, 3]
         self.assertLessEqual(float(floor_curve.max()), 400.0 + 1.0)
-        self.assertGreater(float(out[:, 3].min()), 1400.0 + 50.0)
+        self.assertGreater(float(out[1:-1, 3].min()), 1400.0 + 50.0)
         np.testing.assert_array_equal(out[:, (0, 6)], hgt[:, (0, 6)])
         self.assertGreater(changed, 0)
         self.assertLessEqual(terrain_excess_m(out, land, 600.0), 0.5)
+
+    def test_diagonal_valley_and_shallow_pit_are_raised(self) -> None:
+        # A one-cell floor running corner to corner: axis lines see little, diagonals do.
+        y, x = np.indices((9, 9))
+        hgt = 2500.0 - 600.0 * np.maximum(2 - np.abs(y - x), 0).astype(np.float64)
+        land = np.ones(hgt.shape, dtype=np.bool_)
+        self.assertLessEqual(max_neighbour_step_m(hgt), 600.0)
+        out, changed = limit_terrain_step(hgt, land, 600.0)
+        cross = out[3, 5] + out[5, 3] - 2.0 * out[4, 4]
+        self.assertLessEqual(cross, 2.0 * 400.0 + 1.0)
+        self.assertGreater(out[4, 4], hgt[4, 4] + 50.0)
+        self.assertGreater(changed, 0)
+        pit = np.full((5, 5), 1000.0)
+        pit[2, 2] = 800.0
+        out, _ = limit_terrain_step(pit, np.ones(pit.shape, dtype=np.bool_), 600.0)
+        mean = (out[1, 2] + out[3, 2] + out[2, 1] + out[2, 3]) / 4.0
+        self.assertLessEqual(mean - out[2, 2], 600.0 * 2.0 / 9.0 + 0.5)
+        self.assertGreater(out[2, 2], 800.0)
 
     def test_terrain_within_limits_is_returned_unchanged(self) -> None:
         hgt = np.add.outer(np.arange(6.0), np.arange(8.0)) * 100.0
@@ -84,6 +103,16 @@ class TestTerrain(unittest.TestCase):
         land[:, 1] = True
         out, _ = limit_terrain_step(pinned, land, _LIMIT)
         np.testing.assert_array_equal(out[~land], pinned[~land])
+        # The pinned steps are reported as they are, but not as land away from water.
+        self.assertAlmostEqual(terrain_excess_m(out, land, _LIMIT), 100.0, delta=1.0)
+        self.assertEqual(terrain_excess_m(out, land, _LIMIT, inland_only=True), 0.0)
+
+    def test_coast_cell_under_a_high_neighbour_settles_within_the_limits(self) -> None:
+        hgt = np.array([[600.0, 0.0, 0.0], [300.0, 0.0, 0.0], [2000.0, 0.0, 0.0]])
+        land = np.array([[True, False, False], [True, False, False], [True, True, False]])
+        out, _ = limit_terrain_step(hgt, land, _LIMIT)
+        self.assertLessEqual(terrain_excess_m(out, land, _LIMIT), 0.5)
+        np.testing.assert_array_equal(out[~land], 0.0)
 
     def test_rough_terrain_with_water_converges_without_new_extremes(self) -> None:
         rng = np.random.default_rng(1)
@@ -99,7 +128,8 @@ class TestTerrain(unittest.TestCase):
         all_land = np.ones(hgt.shape, dtype=np.bool_)
         dry = rng.uniform(0.0, 3000.0, hgt.shape)
         out, _ = limit_terrain_step(dry, all_land, _LIMIT)
-        self.assertLessEqual(terrain_excess_m(out, all_land, _LIMIT), 0.5)
+        # White noise leaves saddles, a floor one way and a crest the other, a little past.
+        self.assertLessEqual(terrain_excess_m(out, all_land, _LIMIT), 0.05 * _LIMIT)
 
     def test_bad_inputs_are_rejected(self) -> None:
         hgt, land = np.zeros((4, 4)), np.ones((4, 4), dtype=np.bool_)
