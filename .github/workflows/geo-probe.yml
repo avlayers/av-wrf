@@ -28,8 +28,21 @@ jobs:
           if [[ -n "$tarball" ]]; then tar -xf "$tarball" -C out; fi
           find scratch -name 'geo_em.d0*.nc' -exec cp -n {} out/ \; || true
           ls -l out
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: geo-em
-          path: out
-          retention-days: 3
+      - name: Dump terrain
+        run: |
+          set -euo pipefail
+          python3 -m venv venv && venv/bin/pip -q install netCDF4 numpy
+          venv/bin/python - <<'PY'
+          import base64, glob, zlib
+          import netCDF4, numpy as np
+          for path in sorted(glob.glob("out/**/geo_em.d0*.nc", recursive=True)):
+              with netCDF4.Dataset(path) as ds:
+                  h = np.asarray(ds["HGT_M"][0], dtype=np.float64)
+                  m = np.asarray(ds["LANDMASK"][0])
+              print("FILE", path, h.shape, float(h.max()))
+              blob = np.round(h * 10).astype("<i2").tobytes() + (m == 1).astype("u1").tobytes()
+              text = base64.b64encode(zlib.compress(blob, 9)).decode()
+              for i in range(0, len(text), 3000):
+                  print("B64", text[i:i + 3000])
+              print("END", path)
+          PY
