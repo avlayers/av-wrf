@@ -16,7 +16,13 @@ import numpy as np
 from av_wrf.codecs.wrf_nc_grid import normalize_rows
 from av_wrf.contracts import BuildManifest
 from av_wrf.runner.bundle import validate_bundle
-from av_wrf.runner.forcing_icon import _REQUIRED, _SOIL_TEMP, _SOIL_TEMP_SELECTORS, ICON_EU
+from av_wrf.runner.forcing_icon import (
+    _SOIL_TEMP,
+    _SOIL_TEMP_SELECTORS,
+    ICON_EU,
+    ICON_GLOBAL,
+    _required,
+)
 from av_wrf.runner.grib import GRIB_FIELD_KEYS
 from av_wrf.runner.icon_acquire import _assemble, _download, _read_plan
 from av_wrf.runner.stages import plan_product_cycle, prep_cycle_namelists
@@ -80,7 +86,7 @@ def _messages() -> list[dict[str, object]]:
                 _SOIL_TEMP_SELECTORS[field[4]] if field[:4] == _SOIL_TEMP else 0
             ),
         }
-        for i, field in enumerate(sorted(_REQUIRED))
+        for i, field in enumerate(sorted(_required(range(1, 75))))
     ]
 
 
@@ -209,7 +215,7 @@ class TestIconForcing(TestCase):
     def test_v1_inventory_reuses_static_fields_and_contains_all_levels(self) -> None:
         bundle = bundle_for_recipe(CONFIG, ICON_EU)
         ICON_EU.check_window(bundle.primary_source, bundle.domain, CYCLE, (0, 78))
-        with self.assertRaisesRegex(ValueError, "hourly cadence ends at f078"):
+        with self.assertRaisesRegex(ValueError, "recipe window ends at f078"):
             ICON_EU.check_window(bundle.primary_source, bundle.domain, CYCLE, (0, 79))
         with self.assertRaisesRegex(ValueError, "requires use_sh_qv"):
             source = replace(bundle.primary_source, use_sh_qv=False)
@@ -221,7 +227,7 @@ class TestIconForcing(TestCase):
             with (
                 self.subTest(source=source),
                 self.assertRaisesRegex(
-                    ValueError, "ICON-EU requires 75 metgrid levels and 8 soil layers"
+                    ValueError, "icon-eu requires 75 metgrid levels and 8 soil layers"
                 ),
             ):
                 validate_bundle(
@@ -240,6 +246,24 @@ class TestIconForcing(TestCase):
         self.assertIn(" | 111 | 5 | | SOILT001 |", ICON_EU.vtable_text or "")
         self.assertIn(" | 112 | 729 | 2187 | SOILM999 |", ICON_EU.vtable_text or "")
 
+    def test_global_inventory_reads_pruned_levels_every_third_hour(self) -> None:
+        bundle = bundle_for_recipe(CONFIG, ICON_GLOBAL)
+        cycle = datetime(2026, 12, 1, 6, tzinfo=UTC)
+        _, _, hours = validate_bundle(bundle, publish_origin_utc="20261201/12")
+        self.assertEqual(hours[-1], 48)
+        ICON_GLOBAL.check_window(bundle.primary_source, bundle.domain, cycle, (0, 54))
+        with self.assertRaisesRegex(ValueError, "icon requires 78 metgrid levels"):
+            source = replace(bundle.primary_source, metgrid_levels=121)
+            ICON_GLOBAL.check_window(source, bundle.domain, cycle, (0, 54))
+        keys = ICON_GLOBAL.file_keys(cycle, (0, 3))["3"]
+        self.assertEqual(len(set(keys)), 5 * 77 + 78 + 4 + 10 + 16)
+        prefix, suffix = "m/icon/p/", "/r/2026-12-01T06%3A00/s/PT003H00M.grib2"
+        for field in ("P/lvt1/150/lv1/44", "V/lvt1/150/lv1/120", "TD_2M", "H_ICE"):
+            self.assertIn(f"{prefix}{field}{suffix}", keys)
+        for field in ("P/lvt1/150/lv1/43", "QV_2M"):
+            self.assertNotIn(f"{prefix}{field}{suffix}", keys)
+        self.assertIn("m/icon/p/HHL/lvt1/150/lv1/121/r/2026-12-01T06%3A00/s/PT000H00M.grib2", keys)
+
     def test_rejects_wrong_wind_frame_valid_time_and_duplicate_levels(self) -> None:
         bundle = bundle_for_recipe(CONFIG, ICON_EU)
         rows = _messages()
@@ -251,7 +275,7 @@ class TestIconForcing(TestCase):
                 ICON_EU.validate_file(path, CYCLE, bundle.primary_source, bundle.domain, 7)
                 for key, value, error in (
                     ("uvRelativeToGrid", 1, "earth-relative winds"),
-                    ("validityTime", 0, "Wrong ICON-EU source, cycle or valid time"),
+                    ("validityTime", 0, "Wrong ICON source, cycle or valid time"),
                     ("packingType", "grid_ccsds", "Invalid GRIB2 framing or packing"),
                     ("numberOfValues", 1, "complete values"),
                 ):
@@ -265,5 +289,5 @@ class TestIconForcing(TestCase):
                         finally:
                             rows[0][key] = old
                 rows[1] = {**rows[0], "offset": 20}
-                with self.assertRaisesRegex(ValueError, "Duplicate or unexpected ICON-EU field"):
+                with self.assertRaisesRegex(ValueError, "Duplicate or unexpected ICON field"):
                     ICON_EU.validate_file(path, CYCLE, bundle.primary_source, bundle.domain, 7)

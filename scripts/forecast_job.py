@@ -29,6 +29,7 @@ class ForecastTarget:
     scheduled: bool
     notify: bool
     estimate_minutes: int
+    prepare_minutes: int
     families: tuple[str, ...]
     vcpus: int
     mpi_ranks: int
@@ -47,6 +48,7 @@ class ForecastJob:
     cycle_partition: str
     attempt: str
     timeout_minutes: int
+    prepare_minutes: int
     native_timeout_s: int
     mpi_ranks: int
     solver_label: str
@@ -150,6 +152,7 @@ def _target(item: dict[str, object]) -> ForecastTarget:
         scheduled=_req_bool(item, "scheduled"),
         notify=_req_bool(item, "notify"),
         estimate_minutes=_req_int(item, "estimate_minutes"),
+        prepare_minutes=_req_int(item, "prepare_minutes"),
         families=_families(item, vcpus),
         vcpus=vcpus,
         mpi_ranks=_req_int(item, "mpi_ranks"),

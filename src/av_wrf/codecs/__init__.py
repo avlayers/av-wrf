@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from av_wrf.codecs.icon_grib import IconGribCutout, verify_icon_object
+from av_wrf.codecs.icon_grib import IconGribCutout
+from av_wrf.codecs.icon_message import verify_icon_object
 from av_wrf.codecs.synthetic import (
     build_synthetic_wrf_baseline,
     build_synthetic_wrf_step,

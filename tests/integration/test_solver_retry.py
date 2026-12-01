@@ -13,7 +13,7 @@ import pytest
 from av_wrf.contracts import BuildManifest, ForcingManifest, SolverReceipt
 from av_wrf.runner import LocalFileStore, plan_product_cycle, run_wrf_cycle
 from av_wrf.runner.forcing_gfs import GFS
-from av_wrf.runner.solver import _run_native
+from av_wrf.runner.solver import _exec_mpi_step, _run_native
 from av_wrf.runner.store import sha256_file
 from tests.integration import bundle_for_recipe
 
@@ -138,3 +138,34 @@ def test_native_stage_forwards_sigterm(tmp_path: Path, timeout: int | None) -> N
             if process.poll() is None:
                 process.kill()
     assert (tmp_path / "stopped").exists()
+
+
+@pytest.mark.parametrize(
+    ("line", "domain", "rejected"),
+    [
+        ("  3 points exceeded v_cfl = 2 in domain d01 at time 2026-12-01_07:00:00", "d02", False),
+        ("  3 points exceeded v_cfl = 2 in domain d02 at time 2026-12-01_07:00:00", "d02", True),
+        ("  3 points exceeded v_cfl = 2 in domain d01 at time 2026-12-01_07:00:00", "d01", True),
+        ("d02 2026-12-01_07:00:00 2 points exceeded cfl=2 in domain d02", "d02", True),
+        ("points exceeded v_cfl = 2", "d02", True),
+    ],
+)
+def test_only_the_published_domain_rejects_on_cfl(
+    tmp_path: Path, line: str, domain: str, rejected: bool
+) -> None:
+    def fake(_cmd: list[str], attempt: Path, _timeout: int | None) -> float:
+        (attempt / "rsl.error.0000").write_text("done MARK\n", encoding="utf-8")
+        (attempt / "rsl.out.0003").write_text(f"{line}\n", encoding="utf-8")
+        return 1.0
+
+    def run() -> float:
+        return _exec_mpi_step(
+            tmp_path, ["wrf.exe"], "MARK", None, reject_cfl=True, cfl_domain=domain
+        )
+
+    with patch("av_wrf.runner.solver._run_native", side_effect=fake):
+        if rejected:
+            with pytest.raises(RuntimeError, match="CFL violation"):
+                run()
+        else:
+            assert run() == 1.0

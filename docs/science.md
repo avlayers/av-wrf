@@ -67,6 +67,11 @@ their respective sides of the Zarr v3 contract:
    of mixing ratio from specific-humidity inputs. Its false branch reconstructs
    mixing ratio from interpolated RH and temperature after pressure is available.
    GFS supplies RH; the IFS, ICON, and RRFS recipes supply specific humidity.
+   The ICON global mesh publishes `TD_2M` and no `QV_2M`, so that recipe derives
+   2 m specific humidity from dewpoint and surface pressure with the Magnus
+   form WRF's own ICON path uses. It reads native levels 44 to 120 every third
+   forecast hour: the half levels above about 21 km are flat, and full level 44
+   stays below 32 hPa, under the 50 hPa model top.
    [WRF interpolation](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/dyn_em/module_initialize_real.F#L1743-L1759),
    [final humidity conversion](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/dyn_em/module_initialize_real.F#L4113-L4144).
 
@@ -195,7 +200,8 @@ their respective sides of the Zarr v3 contract:
 - **Concentric 1-way nest:** GFS `0.25°` and IFS `0.1°` exceed `3.5 x` the
   `3 km` child spacing, so `parent_grid_ratio = 3` builds a `9 km` d01 buffer
   with symmetric `parent_halo_cells`; ICON-EU `0.0625°` runs single-domain on
-  the same published child coordinates. d01 retains a positive history clock
+  the same published child coordinates. ICON global `0.125°` exceeds `3.5 x`
+  a `1.5 km` child, so that pairing builds a `4.5 km` d01. d01 retains a positive history clock
   for adaptive alignment and delays history writes past the run. WPS generates
   only the initial child input.
 - **Output diagnostics:** `initial_dps_dt_hpa_hr` measures the first six

@@ -84,7 +84,7 @@ def _check(path: Path) -> None:
         "HHL": ("top", "bottom"),
     }
     cutout = IconGribCutout.from_native(
-        fixed, raw.__getitem__, _CYCLE, _BOUNDS, _SPACING, selectors
+        fixed, raw.__getitem__, _CYCLE, _BOUNDS, _SPACING, selectors, 2, 1
     )
     with path.open("w+b") as stream:
         cutout.write_hour(stream, {"P": ("pressure",), "T_G": ("skin",)}, _HOUR, 5_000)

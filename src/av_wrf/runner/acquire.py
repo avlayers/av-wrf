@@ -10,7 +10,7 @@ import httpx
 from av_wrf.contracts import ForcingManifest, RunLock
 from av_wrf.runner.bundle import LoadedBundle
 from av_wrf.runner.forcing_gfs import GFS
-from av_wrf.runner.forcing_icon import ICON_EU
+from av_wrf.runner.forcing_icon import ICON_EU, ICON_GLOBAL
 from av_wrf.runner.forcing_ifs import IFS
 from av_wrf.runner.forcing_rrfs import RRFS
 from av_wrf.runner.gfs_acquire import _acquire
@@ -54,12 +54,12 @@ def acquire_forcing(
                 mode="regional" if gfs_regional_filter else "ranges",
             )
         prefix = f"gfs.{cycle:%Y%m%d%H}"
-    elif recipe is ICON_EU:
+    elif recipe is ICON_EU or recipe is ICON_GLOBAL:
         if cache is None:
             raise ValueError("ICON acquisition requires a source object cache")
         bounds, groups = _icon_plan(plan)
         files = _assemble(bundle, cycle, bounds, groups, cache, destination, workers)
-        prefix = f"icon-eu.{cycle:%Y%m%d%H}"
+        prefix = f"{next(iter(groups.values()))[0].split('/')[1]}.{cycle:%Y%m%d%H}"
     elif recipe is IFS:
         with httpx.Client(timeout=120) as client:
             files = acquire_ifs(client, bundle, cycle, plan, destination)

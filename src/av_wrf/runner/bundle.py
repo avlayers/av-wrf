@@ -150,7 +150,7 @@ def load_bundle(config_root: Path, product_id: str) -> LoadedBundle:
 
 
 def load_forcing_plan(
-    path: Path, config_root: Path, expected_recipe: ForcingRecipe
+    path: Path, config_root: Path, *expected_recipes: ForcingRecipe
 ) -> tuple[LoadedBundle, datetime, ForcingSubset]:
     """Verify the prep plan against the configured source, footprint, cycle, and file keys."""
     doc = json.loads(path.read_bytes())
@@ -162,7 +162,7 @@ def load_forcing_plan(
     bundle = load_bundle(config_root, product)
     window = resolve_cycle_window(bundle.product, bundle.output, partition)
     recipe, cycle, expected = forcing_subset(product, window, bundle.primary_source, bundle.domain)
-    if recipe is not expected_recipe or any(
+    if all(recipe is not item for item in expected_recipes) or any(
         doc.get(key) != value for key, value in expected.items()
     ):
         raise ValueError("Forcing plan differs from the configured source inventory")

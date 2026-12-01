@@ -33,6 +33,7 @@ on:
         options:
           - wrf-armenia-3km
           - wrf-va-1km
+          - wrf-nz-alps-1p5km
         default: wrf-armenia-3km
       cycle:
         description: Optional publish origin; empty uses the scheduled snap
@@ -53,8 +54,10 @@ on:
 permissions:
   contents: read
 
+# One queue per product: a long solve must not hold another product's cycle,
+# and GitHub keeps only the newest pending run in a group.
 concurrency:
-  group: forecast
+  group: forecast-${{ inputs.product_id || 'schedule' }}
   cancel-in-progress: false
 
 jobs:
@@ -145,7 +148,7 @@ jobs:
           pending=$(uv run python -m scripts.forecast_select pending --runs "$RUNS")
           count=$(uv run python -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$pending")
           if [[ "$count" == "0" ]]; then
-            pending='[{"skip":"1","solver_label":"ubuntu-latest","timeout_minutes":10,"product_id":"skip","cycle_iso":"1970-01-01T00:00:00Z","attempt":"skip","cycle_partition":"19700101/00","mpi_ranks":1,"native_timeout_s":60,"inputs_cache_key":"skip","wrfout_cache_key":"skip","geog_cache_key":"skip","volume":"40gb"}]'
+            pending='[{"skip":"1","solver_label":"ubuntu-latest","timeout_minutes":10,"prepare_minutes":10,"product_id":"skip","cycle_iso":"1970-01-01T00:00:00Z","attempt":"skip","cycle_partition":"19700101/00","mpi_ranks":1,"native_timeout_s":60,"inputs_cache_key":"skip","wrfout_cache_key":"skip","geog_cache_key":"skip","volume":"40gb"}]'
           fi
           {
             echo "pending<<EOF"
@@ -266,7 +269,7 @@ jobs:
       && needs.gate.outputs.count != '0'
     runs-on: >-
       runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=120gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.run.prepare_minutes }}
     defaults:
       run:
         shell: bash
@@ -330,6 +333,11 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && needs.prepare.result == 'success'
       && needs.gate.outputs.count != '0'
+    # A schedule run and a dispatch of one cycle sit in different workflow groups.
+    # The later one waits here, restores the first solve's wrfout cache, and skips the solver.
+    concurrency:
+      group: forecast-solve-${{ matrix.run.product_id }}-${{ matrix.run.cycle_partition }}
+      cancel-in-progress: false
     runs-on: ${{ matrix.run.skip == '1' && 'ubuntu-latest' || matrix.run.solver_label }}
     timeout-minutes: ${{ matrix.run.timeout_minutes }}
     defaults:

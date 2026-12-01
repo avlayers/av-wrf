@@ -139,6 +139,21 @@ def ifs_dewpoint_to_spfh_vec(
     return _spfh_from_vapor_pressure(vapor_pa, psfc_pa)
 
 
+def icon_dewpoint_to_spfh_vec(
+    dewpoint_k: npt.NDArray[np.float64], psfc_pa: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """Recover ICON 2 m specific humidity (kg/kg) using surface pressure (Pa)."""
+    if np.any(dewpoint_k <= 35.86):
+        raise ValueError("ICON dewpoint must be above the Magnus singularity")
+    # ICON diagnoses TD_2M by inverting its liquid-water Magnus curve (b1, b2w, b3, b4w).
+    # Source: icon-model release-2024.10-public,
+    # src/atm_phy_schemes/mo_thdyn_functions.f90 on gitlab.dkrz.de.
+    vapor_pa = 610.78 * np.exp(17.2693882 * (dewpoint_k - 273.16) / (dewpoint_k - 35.86))
+    if np.any(vapor_pa >= psfc_pa):
+        raise ValueError("ICON vapor pressure must be below surface pressure")
+    return _spfh_from_vapor_pressure(vapor_pa, psfc_pa)
+
+
 def geometric_w_to_omega_vec(
     w_mps: npt.NDArray[np.float64],
     pressure_pa: npt.NDArray[np.float64],

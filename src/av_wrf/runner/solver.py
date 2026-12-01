@@ -86,7 +86,9 @@ def _exec_mpi_step(
     timeout_s: int | None,
     *,
     reject_cfl: bool = False,
+    cfl_domain: str = "d01",
 ) -> float:
+    """Run one MPI stage. `cfl_domain` is the published domain whose CFL lines reject the run."""
     for rsl in attempt_dir.glob("rsl.*"):
         rsl.unlink()
     seconds = _run_native(cmd, attempt_dir, timeout_s)
@@ -104,7 +106,11 @@ def _exec_mpi_step(
                         break
                 if reject_cfl:
                     lowered = line.lower()
-                    if "exceeded cfl" in lowered or "points exceeded v_cfl" in lowered:
+                    # WRF names the domain on each line. A one-way parent is never published,
+                    # so only the published domain's violations reject a finished solve.
+                    other = "in domain d" in lowered and f"in domain {cfl_domain}" not in lowered
+                    cfl = "exceeded cfl" in lowered or "points exceeded v_cfl" in lowered
+                    if cfl and not other:
                         raise RuntimeError(f"Solver CFL violation detected in {log.name}")
     if not completed:
         raise RuntimeError(f"{exe_name} missing completion marker '{marker}' in rsl.error.0000")
