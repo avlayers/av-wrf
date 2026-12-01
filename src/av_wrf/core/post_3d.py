@@ -169,19 +169,17 @@ def _snap_groomed_column(
     # The lowest mass level sits near dzbot/2. A dry 300 K half-layer is the snap bound.
     scale_m = R_DRY_J_KG_K * WRF_T0_K / G0_MPS2
     slack = surface * np.float32(dzbot_m * 0.5 / scale_m)
+    # PSFC is extrapolated from the lowest levels, so a few of the steepest cells may cross
+    # further. Up to 0.1% of the grid may snap within 1% of PSFC; anything wider still fails.
+    steep = np.subtract(p_gr[0], surface, dtype=np.float64) > slack
+    if np.count_nonzero(steep) <= max(1, steep.size // 1000):
+        slack = np.where(steep, surface * np.float32(0.01), slack)
     _raise_hard_groomed_gap(
         raw, p_gr[0], surface, 0, trim, lead_h, "lowest level >= surface", slack
     )
     for level in range(1, p_gr.shape[0]):
-        _raise_hard_groomed_gap(
-            raw,
-            p_gr[level],
-            p_gr[level - 1],
-            level,
-            trim,
-            lead_h,
-            f"level {level} >= level {level - 1}",
-        )
+        name = f"level {level} >= level {level - 1}"
+        _raise_hard_groomed_gap(raw, p_gr[level], p_gr[level - 1], level, trim, lead_h, name)
     _snap_below(p_gr[0], surface)
     for level in range(1, p_gr.shape[0]):
         _snap_below(p_gr[level], p_gr[level - 1])
