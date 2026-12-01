@@ -72,9 +72,9 @@ class TestPost3d(unittest.TestCase):
         cases = (
             (
                 0,
-                np.float32(89_000.0),
+                np.float32(90_000.0),
                 "lowest level >= surface",
-                "89000.000 Pa vs 88000.000 Pa, gap 1000.000 Pa",
+                "90000.000 Pa vs 88000.000 Pa, gap 2000.000 Pa",
             ),
         )
         for level, value, comparison, pressures in cases:
@@ -149,14 +149,14 @@ class TestPost3d(unittest.TestCase):
         snapped = run(2, 261.0)
         self.assertEqual(float(snapped[0, 0, 0]), 88_920.0)
         self.assertTrue(bool(np.all(snapped[1:] < snapped[:-1])))
-        for crossed, gap in ((3, 261.0), (1, 900.0)):
+        cascaded = run(1, 544.0, above=88_966.0)
+        self.assertEqual((float(cascaded[0, 0, 0]), float(cascaded[1, 0, 0])), (88_920.0, 88_919.5))
+        for crossed, gap in ((3, 261.0), (1, 1_800.0)):
             with (
                 self.subTest(crossed=crossed, gap=gap),
-                self.assertRaisesRegex(ValueError, "lowest level >= surface"),
+                self.assertRaisesRegex(ValueError, f"surface .{crossed} cells past"),
             ):
                 run(crossed, gap)
-        with self.assertRaisesRegex(ValueError, "lowest level >= surface"):
-            run(1, 779.5, above=89_200.0)
 
     def test_groomed_level_fold_names_the_column(self) -> None:
         folded = np.array([[[88_000.0]], [[89_000.0]]], dtype=np.float32)
