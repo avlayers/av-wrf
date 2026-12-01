@@ -170,10 +170,11 @@ def _snap_groomed_column(
     scale_m = R_DRY_J_KG_K * WRF_T0_K / G0_MPS2
     slack = surface * np.float32(dzbot_m * 0.5 / scale_m)
     # PSFC is extrapolated from the lowest levels, so a few of the steepest cells may cross
-    # further. Up to 0.1% of the grid may snap within 1% of PSFC; anything wider still fails.
+    # further. Up to 0.1% of the grid may snap within 1% of PSFC while PSFC stays below
+    # level 1, so the snap never cascades; anything wider still fails.
     steep = np.subtract(p_gr[0], surface, dtype=np.float64) > slack
     if np.count_nonzero(steep) <= max(1, steep.size // 1000):
-        slack = np.where(steep, surface * np.float32(0.01), slack)
+        slack = np.where(steep & (p_gr[1] < surface), surface * np.float32(0.01), slack)
     _raise_hard_groomed_gap(
         raw, p_gr[0], surface, 0, trim, lead_h, "lowest level >= surface", slack
     )

@@ -138,10 +138,9 @@ class TestPost3d(unittest.TestCase):
         self.assertLess(float(column[0, 0, 0]), 76_158.0)
 
     def test_isolated_steep_cells_snap_but_wide_or_large_crossings_fail(self) -> None:
-        def run(crossed: int, gap: float) -> npt.NDArray[np.float32]:
-            column = np.stack(
-                [np.full((40, 50), p, dtype=np.float32) for p in (88_700.0, 88_000.0)]
-            )
+        def run(crossed: int, gap: float, above: float = 88_000.0) -> npt.NDArray[np.float32]:
+            column = np.stack([np.full((40, 50), p, dtype=np.float32) for p in (88_700.0, above)])
+            column[1].flat[1:] = np.float32(88_000.0)
             column[0].flat[:crossed] = np.float32(88_920.5 + gap)
             psfc = np.full((40, 50), 88_920.5)
             _snap_groomed_column(self.raw, column, psfc, 0, 15, self.domain.dzbot_m)
@@ -156,6 +155,8 @@ class TestPost3d(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "lowest level >= surface"),
             ):
                 run(crossed, gap)
+        with self.assertRaisesRegex(ValueError, "lowest level >= surface"):
+            run(1, 779.5, above=89_200.0)
 
     def test_groomed_level_fold_names_the_column(self) -> None:
         folded = np.array([[[88_000.0]], [[89_000.0]]], dtype=np.float32)
