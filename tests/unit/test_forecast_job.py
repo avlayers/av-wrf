@@ -57,7 +57,8 @@ class TestSolverFamilies(unittest.TestCase):
         self.assertTrue(target.scheduled)
         self.assertTrue(target.notify)
         workflow = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
-        self.assertIn(target.schedule_cron_utc, workflow.split("\njobs:", 1)[0])
+        # av-clock dispatches it; the workflow carries no GitHub cron.
+        self.assertNotIn(target.schedule_cron_utc, workflow.split("\njobs:", 1)[0])
         minute_s, hour_s, *_rest = target.schedule_cron_utc.split()
         now = datetime(2026, 6, 2, int(hour_s), int(minute_s), tzinfo=UTC)
         jobs = select_runs(

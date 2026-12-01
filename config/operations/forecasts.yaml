@@ -1,5 +1,6 @@
 # Forecast runs. Workflows load this file; they do not name products.
-# scheduled: false stays on the manual menu and off the GitHub cron list.
+# av-clock reads this file and dispatches every scheduled: true run once its
+# forcing cycle is published. scheduled: false stays on the manual menu only.
 runs:
   - product_id: wrf-armenia-3km
     schedule_cron_utc: "15 23 * * *"

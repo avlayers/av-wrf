@@ -199,11 +199,14 @@ class TestForecastSelect(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_manifest(root)
 
-    def test_workflow_owns_enabled_crons_once(self) -> None:
-        enabled = {target.schedule_cron_utc for target in self.targets if target.scheduled}
+    def test_workflow_has_no_cron_and_dispatches_every_operation(self) -> None:
+        # av-clock dispatches scheduled operations; GitHub cron starts ran hours late.
         forecast = _WORKFLOWS / "forecast.yml"
         text = forecast.read_text(encoding="utf-8")
-        self.assertEqual(_crons(forecast), enabled)
+        head = text.split("\njobs:", 1)[0]
+        self.assertNotIn("schedule:", head)
+        for path in _WORKFLOWS.glob("*.yml"):
+            self.assertEqual(_crons(path), set(), path.name)
         self.assertFalse((_WORKFLOWS / "daily-forecast.yml").exists())
         self.assertIn("cancel-in-progress: false", text)
         self.assertIn("workflow_dispatch:", text)
@@ -229,9 +232,6 @@ class TestForecastSelect(unittest.TestCase):
         notify = (_WORKFLOWS / "notify.yml").read_text(encoding="utf-8")
         self.assertIn("scripts.forecast_dispatch", notify)
         self.assertNotIn("AV_WRF_WEBHOOK", notify)
-        for cron in enabled:
-            owners = [path.name for path in _WORKFLOWS.glob("*.yml") if cron in _crons(path)]
-            self.assertEqual(owners, ["forecast.yml"])
         images = (_WORKFLOWS / "images.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request:", images)
         self.assertIn("if: github.ref == 'refs/heads/main'", images)
