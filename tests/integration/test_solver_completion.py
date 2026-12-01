@@ -186,12 +186,11 @@ class TestSolverCompletion(TestCase):
             bundle = load_bundle(CONFIG, product)
             table = root / "share/wps/GEOGRID.TBL.ARW"
             table.parent.mkdir(parents=True)
-            table.write_text("name = HGT_M\nsmooth_option = smth-desmth_special; smooth_passes=1\n")
+            table.touch()
             for i, (dem, log, error) in enumerate(cases):
                 domain = replace(
                     bundle.domain,
                     dem_source=dem,
-                    terrain_smooth_passes=3 if i == 0 else 1,
                     geog_data_path=tmp,
                     parent_grid_ratio=1,
                     nest_trigger_ratio=20.0,
@@ -226,9 +225,6 @@ class TestSolverCompletion(TestCase):
                     if error is None:
                         self.assertEqual(run(), (geo, sha256_file(geo)))
                         validate.assert_called_once_with(geo, domain, lake_depth=True, repair=True)
-                        used = work / "geogrid" / "GEOGRID.TBL"
-                        self.assertIn("smooth_passes=3", used.read_text())
-                        self.assertFalse(used.is_symlink())
                     else:
                         with self.assertRaisesRegex(error[0], error[1]):
                             run()
