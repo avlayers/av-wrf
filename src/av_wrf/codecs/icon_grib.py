@@ -3,107 +3,39 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from math import isclose, isfinite
+from datetime import datetime
 from typing import BinaryIO, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
 from av_wrf.codecs.icon_grid import IconGrid, icon_grid
+from av_wrf.codecs.icon_message import icon_field, icon_identity, icon_message
 from av_wrf.codecs.wrf_nc_grid import masked_weights
+from av_wrf.core import icon_dewpoint_to_spfh_vec
 
 type _FloatArray = NDArray[np.float64]
 type _Field = tuple[int, int, int, int]
 
 
-@contextmanager
-def _message(raw: bytes, name: str = "normalized invariant") -> Iterator[int]:
-    import eccodes as ec
-
-    try:
-        gid = cast(int, ec.codes_new_from_message(raw))
-        try:
-            if ec.codes_get_message_size(gid) != len(raw):
-                raise ValueError("Expected one complete ICON GRIB2 message per object")
-            yield gid
-        finally:
-            ec.codes_release(gid)
-    except (ec.CodesInternalError, ValueError) as exc:
-        raise ValueError(f"Invalid ICON GRIB2 object {name}: {exc}") from exc
-
-
-def _identity(gid: int, cycle: datetime, hour: int) -> tuple[str, int]:
-    import eccodes as ec
-
-    valid = cycle + timedelta(hours=hour)
-    expected = {
-        "edition": 2,
-        "centre": 78,
-        "generatingProcessIdentifier": 2,
-        "productDefinitionTemplateNumber": 0,
-        "dataDate": int(cycle.strftime("%Y%m%d")),
-        "dataTime": int(cycle.strftime("%H%M")),
-        "validityDate": int(valid.strftime("%Y%m%d")),
-        "validityTime": int(valid.strftime("%H%M")),
-    }
-    if any(ec.codes_get_long(gid, key) != value for key, value in expected.items()):
-        raise ValueError(f"Wrong DWD ICON GRIB2 identity or valid time for f{hour:03d}")
-    if ec.codes_get_string(gid, "gridType") != "unstructured_grid":
-        raise ValueError("Expected the DWD native triangular grid")
-    uuid = cast(str, ec.codes_get_string(gid, "uuidOfHGrid"))
-    return uuid, int(ec.codes_get_long(gid, "numberOfDataPoints"))
-
-
-def _field(gid: int) -> _Field:
-    import eccodes as ec
-
-    return (
-        int(ec.codes_get_long(gid, "discipline")),
-        int(ec.codes_get_long(gid, "parameterCategory")),
-        int(ec.codes_get_long(gid, "parameterNumber")),
-        int(ec.codes_get_long(gid, "typeOfFirstFixedSurface")),
-    )
-
-
-def verify_icon_object(
-    raw: bytes, key: str, cycle: datetime, hour: int, selector: _Field, level: float
-) -> None:
-    """Unpack native ICON data and check its key identity before cache admission."""
-    import eccodes as ec
-
-    with _message(raw, key) as gid:
-        _, count = _identity(gid, cycle, hour)
-        if _field(gid) != selector or not isclose(ec.codes_get_double(gid, "level"), level):
-            raise ValueError("Wrong ICON GRIB2 selector or level")
-        if (
-            count < 1
-            or ec.codes_get_size(gid, "values") != count
-            or ec.codes_get_long(gid, "numberOfMissing") != 0
-            or not all(isfinite(ec.codes_get_double(gid, k)) for k in ("min", "max", "average"))
-        ):
-            raise ValueError("Incomplete or nonfinite ICON native field")
-
-
 def _coordinates(
-    key: str, read_object: Callable[[str], bytes], cycle: datetime, code: _Field
+    key: str, read_object: Callable[[str], bytes], cycle: datetime, code: _Field, process: int
 ) -> tuple[str, _FloatArray]:
     import eccodes as ec
 
-    with _message(read_object(key), key) as gid:
-        uuid, count = _identity(gid, cycle, 0)
+    with icon_message(read_object(key), key) as gid:
+        uuid, count = icon_identity(gid, cycle, 0, process)
         values = np.asarray(ec.codes_get_values(gid), dtype=np.float64)
-        if _field(gid) != code or values.shape != (count,) or not np.isfinite(values).all():
+        if icon_field(gid) != code or values.shape != (count,) or not np.isfinite(values).all():
             raise ValueError("Invalid ICON coordinates")
     return uuid, values
 
 
-def _values(gid: int, cutout: IconGrid, cycle: datetime, hour: int) -> _FloatArray:
+def _values(gid: int, cutout: IconGrid, cycle: datetime, hour: int, process: int) -> _FloatArray:
     import eccodes as ec
 
-    if _identity(gid, cycle, hour) != (cutout.uuid, cutout.count):
+    if icon_identity(gid, cycle, hour, process) != (cutout.uuid, cutout.count):
         raise ValueError("ICON field grid differs from the coordinate grid")
     values = np.asarray(ec.codes_get_values(gid), dtype=np.float64)
     if values.shape != (cutout.count,) or ec.codes_get_long(gid, "numberOfMissing") != 0:
@@ -163,7 +95,7 @@ class IconField:
 def _slab(gid: int, grid: IconGrid, values: _FloatArray) -> IconField:
     import eccodes as ec
 
-    selector = _field(gid)
+    selector = icon_field(gid)
     # ecCodes decodes surface 150 as a six-value general vertical coordinate.
     if selector[3] == 150 and ec.codes_get_long(gid, "NV") != 6:
         raise ValueError("ICON hybrid field requires six vertical coordinate values")
@@ -188,6 +120,8 @@ def _fixed_slabs(
     selector: _Field,
     land: _FloatArray,
     terrain: _FloatArray,
+    process: int,
+    top_interface: int,
 ) -> tuple[tuple[bytes, IconField], ...]:
     import eccodes as ec
 
@@ -195,12 +129,13 @@ def _fixed_slabs(
     previous: _FloatArray | None = None
     keys = (fields["FR_LAND"][0], fields["HSURF"][0], *fields["HHL"])
     for index, key in enumerate(keys):
-        with _message(read(key), key) as gid:
+        with icon_message(read(key), key) as gid:
             values = land if index == 0 else terrain
             if index >= 2:
-                level = index - 1
-                height = _weighted(_values(gid, grid, cycle, 0), grid.weights)
-                if _field(gid) != selector or ec.codes_get_long(gid, "level") != level:
+                # Interfaces start at the recipe's first kept level; the last is the surface.
+                level = top_interface + index - 2
+                height = _weighted(_values(gid, grid, cycle, 0, process), grid.weights)
+                if icon_field(gid) != selector or ec.codes_get_long(gid, "level") != level:
                     raise ValueError(f"Wrong ICON height interface {level}")
                 if previous is None:
                     previous = height
@@ -221,6 +156,32 @@ def _fixed_slabs(
     return tuple(slabs)
 
 
+def _ice_cover(gid: int, thickness: _FloatArray) -> _FloatArray:
+    """Turn donor ice thickness into cover and relabel the message as cover."""
+    import eccodes as ec
+
+    # ICON v1 publishes ice thickness only; WPS SEAICE is cover. Each iced
+    # donor is full cover, so the same-surface remap gives the iced share.
+    # Partly iced sea cells therefore read as full cover (no FR_ICE on v1).
+    if np.any(thickness < 0.0):
+        raise ValueError("Negative ICON ice thickness")
+    ec.codes_set(gid, "parameterNumber", 0)
+    return (thickness > 0.0).astype(np.float64)
+
+
+def _specific_humidity(
+    gid: int, dewpoint: _FloatArray, pressure: _FloatArray | None
+) -> _FloatArray:
+    """Turn 2 m dewpoint into the specific humidity WPS reads and relabel the message."""
+    import eccodes as ec
+
+    if pressure is None:
+        raise ValueError("ICON 2 m dewpoint requires surface pressure first")
+    ec.codes_set(gid, "parameterCategory", 1)
+    ec.codes_set(gid, "parameterNumber", 0)
+    return icon_dewpoint_to_spfh_vec(dewpoint, pressure)
+
+
 @dataclass(frozen=True)
 class IconGribCutout:
     """Remapping weights and cropped immutable invariants for one DWD cycle."""
@@ -232,6 +193,7 @@ class IconGribCutout:
     _fixed: tuple[tuple[bytes, IconField], ...]
     _selectors: Mapping[str, _Field]
     _read_object: Callable[[str], bytes]
+    _process: int
 
     @classmethod
     def from_native(
@@ -242,27 +204,33 @@ class IconGribCutout:
         bounds: tuple[float, float, float, float],
         spacing: float,
         selectors: Mapping[str, _Field],
+        process: int,
+        top_interface: int,
     ) -> IconGribCutout:
         """Read DWD invariant fields by object key and precompute interpolation weights."""
-        lat_uuid, lat = _coordinates(fields["CLAT"][0], read_object, cycle, selectors["CLAT"])
-        lon_uuid, lon = _coordinates(fields["CLON"][0], read_object, cycle, selectors["CLON"])
+        lat_uuid, lat = _coordinates(
+            fields["CLAT"][0], read_object, cycle, selectors["CLAT"], process
+        )
+        lon_uuid, lon = _coordinates(
+            fields["CLON"][0], read_object, cycle, selectors["CLON"], process
+        )
         if lat_uuid != lon_uuid or lat.shape != lon.shape or np.max(np.abs(lat)) > 90.0:
             raise ValueError("Mismatched ICON latitude and longitude grid")
         cutout = icon_grid(lat_uuid, lat, lon, bounds, spacing)
         land_key = fields["FR_LAND"][0]
-        with _message(read_object(land_key), land_key) as gid:
-            land = _values(gid, cutout, cycle, 0)
-            if _field(gid) != selectors["FR_LAND"] or np.min(land) < 0.0 or np.max(land) > 1.0:
+        with icon_message(read_object(land_key), land_key) as gid:
+            land = _values(gid, cutout, cycle, 0, process)
+            if icon_field(gid) != selectors["FR_LAND"] or np.min(land) < 0.0 or np.max(land) > 1.0:
                 raise ValueError("Invalid ICON land fraction")
             target_land = _weighted(land, cutout.weights) >= 0.5
         same_surface = (land >= 0.5) == target_land[:, None]
         surface_weights = masked_weights(cutout.weights, same_surface.astype(bool))
         soil_weights = masked_weights(cutout.weights, land > 0.0)
         terrain_key = fields["HSURF"][0]
-        with _message(read_object(terrain_key), terrain_key) as gid:
-            if _field(gid) != selectors["HSURF"]:
+        with icon_message(read_object(terrain_key), terrain_key) as gid:
+            if icon_field(gid) != selectors["HSURF"]:
                 raise ValueError("Invalid ICON terrain field")
-            terrain = _weighted(_values(gid, cutout, cycle, 0), cutout.weights)
+            terrain = _weighted(_values(gid, cutout, cycle, 0, process), cutout.weights)
         return cls(
             cutout,
             cycle,
@@ -276,9 +244,12 @@ class IconGribCutout:
                 selectors["HHL"],
                 target_land.astype(np.float64),
                 terrain,
+                process,
+                top_interface,
             ),
             selectors,
             read_object,
+            process,
         )
 
     def write_hour(
@@ -305,26 +276,20 @@ class IconGribCutout:
     def _slabs(
         self, fields: Mapping[str, Sequence[str]], hour: int, top_pa: float
     ) -> Iterator[tuple[int, IconField]]:
-        import eccodes as ec
 
         for template, slab in self._fixed:
-            with _message(template) as gid:
+            with icon_message(template) as gid:
                 yield gid, slab
         last_pressure: _FloatArray | None = None
+        surface_pressure: _FloatArray | None = None
         for field, keys in fields.items():
             for key in keys:
-                with _message(self._read_object(key), key) as gid:
-                    if _field(gid) != self._selectors[field]:
+                with icon_message(self._read_object(key), key) as gid:
+                    if icon_field(gid) != self._selectors[field]:
                         raise ValueError(f"Wrong ICON GRIB2 selector for {field} at f{hour:03d}")
-                    donors = _values(gid, self._cutout, self._cycle, hour)
+                    donors = _values(gid, self._cutout, self._cycle, hour, self._process)
                     if field == "H_ICE":
-                        # ICON-EU publishes ice thickness only; WPS SEAICE is cover. Each iced
-                        # donor is full cover, so the same-surface remap gives the iced share.
-                        # Partly iced sea cells therefore read as full cover (no FR_ICE on v1).
-                        if np.any(donors < 0.0):
-                            raise ValueError("Negative ICON ice thickness")
-                        donors = (donors > 0.0).astype(np.float64)
-                        ec.codes_set(gid, "parameterNumber", 0)
+                        donors = _ice_cover(gid, donors)
                     weights = (
                         self._soil_weights
                         if field in {"T_SO", "W_SO"}
@@ -333,6 +298,10 @@ class IconGribCutout:
                         else self._cutout.weights
                     )
                     values = _weighted(donors, weights)
+                    if field == "PS":
+                        surface_pressure = values
+                    if field == "TD_2M":
+                        values = _specific_humidity(gid, values, surface_pressure)
                     if field == "P":
                         valid = (
                             np.min(values) > 0.0 and np.max(values) < top_pa
@@ -345,4 +314,4 @@ class IconGribCutout:
                     yield gid, _slab(gid, self._cutout, values)
 
 
-__all__ = ["IconField", "IconGribCutout", "verify_icon_object"]
+__all__ = ["IconField", "IconGribCutout"]

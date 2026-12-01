@@ -13,9 +13,12 @@ that cron. The workflow names no product.
 `resolve` runs on a 2 vCPU spot runner, refuses any ref other than `main`, and
 emits the runs for the triggering cron or the dispatch input. `gate` uses the
 `forecast` environment and skips a cycle whose durable store already has
-`_ready.json`. Workflow concurrency is `forecast` with `cancel-in-progress:
-false`, so a second dispatch waits and then sees that receipt. Mirror, prepare,
-solve, and publish run only when something is still unpublished.
+`_ready.json`. Workflow concurrency is one group per dispatched product with
+`cancel-in-progress: false`, so a second dispatch of that product waits and
+then sees that receipt, and a long solve does not hold another product's
+cycle. Schedule triggers share one group. Mirror, prepare, solve, and publish
+run only when something is still unpublished. Each operation sets
+`prepare_minutes`, the prepare job cap; size it from the measured download.
 
 Prepare and publish stay on 2 vCPU spot runners. Publish uses the operation
 `volume`. Cache restore keeps the wrfout archive and the extracted bundle on

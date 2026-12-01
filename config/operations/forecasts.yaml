@@ -6,6 +6,7 @@ runs:
     scheduled: true
     notify: true
     estimate_minutes: 240
+    prepare_minutes: 45
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
       - c8g.8xlarge
@@ -27,6 +28,7 @@ runs:
     notify: true
     # A fixed-step c8g solve took 1h34m; re-plan from the first adaptive run.
     estimate_minutes: 240
+    prepare_minutes: 45
     families:
       - c8g.8xlarge
       - c9g.8xlarge
@@ -43,4 +45,28 @@ runs:
     consumer_repository: avlayers/av-layers
     consumer_model: wrf-va-1km
     # Staging reads its own R2 bucket and never sees this store's receipt.
+    consumer_environment: production
+  - product_id: wrf-nz-alps-1p5km
+    schedule_cron_utc: "45 09 * * *"
+    # Dispatch by hand until the scheduler reads this forcing and the consumer
+    # registers the model; then set both flags.
+    scheduled: false
+    notify: false
+    # Planned from the measured cell-step rate; re-plan from the first solve.
+    estimate_minutes: 300
+    # The global mesh is about 27 GB of native objects for one cycle.
+    prepare_minutes: 90
+    families:
+      - c8g.8xlarge
+      - c9g.8xlarge
+      - m8g.8xlarge
+      - m9g.8xlarge
+      - r8g.8xlarge
+    vcpus: 32
+    mpi_ranks: 32
+    volume: 400gb:gp3:750mbs:4000iops
+    spot: true
+    image_name: av-wrf-solver
+    consumer_repository: avlayers/av-layers
+    consumer_model: wrf-nz-alps-1p5km
     consumer_environment: production

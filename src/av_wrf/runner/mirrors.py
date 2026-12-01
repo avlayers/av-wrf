@@ -19,7 +19,7 @@ from av_wrf.contracts import (
 )
 from av_wrf.core import computational_latlon_bounds, forcing_domain, required_forcing_forecast_hours
 from av_wrf.runner.forcing_gfs import GFS
-from av_wrf.runner.forcing_icon import ICON_EU
+from av_wrf.runner.forcing_icon import ICON_EU, ICON_GLOBAL
 from av_wrf.runner.forcing_ifs import IFS
 from av_wrf.runner.forcing_recipe import ForcingRecipe
 from av_wrf.runner.forcing_rrfs import RRFS
@@ -36,7 +36,7 @@ from av_wrf.runner.store import (
 FORCING_MANIFEST_FILENAME = "forcing_manifest.json"
 
 
-_RECIPES = {recipe.identity: recipe for recipe in (GFS, ICON_EU, IFS, RRFS)}
+_RECIPES = {recipe.identity: recipe for recipe in (GFS, ICON_EU, ICON_GLOBAL, IFS, RRFS)}
 
 
 class ForcingSubset(TypedDict):

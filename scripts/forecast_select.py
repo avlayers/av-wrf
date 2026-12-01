@@ -117,6 +117,7 @@ def _job(
         cycle_partition=partition,
         attempt=attempt,
         timeout_minutes=budget,
+        prepare_minutes=target.prepare_minutes,
         native_timeout_s=native_timeout_s(budget),
         mpi_ranks=target.mpi_ranks,
         solver_label=solver_label(run_id, target),

@@ -22,7 +22,6 @@ from av_wrf.runner.forcing_icon import (
     _AIR,
     _FIXED,
     _HEIGHT,
-    _LEVELS,
     _SOIL_CENTERS_CM,
     _SOIL_LAYERS,
     _SOIL_TEMP,
@@ -197,10 +196,10 @@ def write_icon_intermediate(
             ec.codes_release(gid)
 
 
-def _expected(vtable: str) -> dict[tuple[str, float], str]:
+def _expected(vtable: str, model_levels: range) -> dict[tuple[str, float], str]:
     expected: dict[tuple[str, float], str] = {}
     for selector, rows in _vtable_rows(vtable).items():
-        levels = _LEVELS if selector[3] == 150 else (201300 if selector[3] == 101 else 200100,)
+        levels = model_levels if selector[3] == 150 else (201300 if selector[3] == 101 else 200100,)
         for name, units, _, _, bottom in rows:
             if selector[3] == 106 and bottom is not None:
                 units = "m3 m-3"
@@ -235,9 +234,10 @@ def validate_icon_intermediate(
     domain: DomainProfile,
     hour: int,
     vtable: str,
+    model_levels: range,
 ) -> None:
     """Validate all ICON WPS slabs, field units, cycle, common grid and domain coverage."""
-    expected = _expected(vtable)
+    expected = _expected(vtable, model_levels)
     valid = (cycle + timedelta(hours=hour)).strftime("%Y-%m-%d_%H:%M:%S")
     bounds = computational_latlon_bounds(
         forcing_domain(domain, source.grid_spacing_deg), snap_deg=source.grid_spacing_deg

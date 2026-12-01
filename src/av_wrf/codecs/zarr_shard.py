@@ -29,7 +29,7 @@ from av_wrf.core import published_grid_origin_xy_m, published_grid_shape
 
 EMPTY_CHUNK_SENTINEL = 0xFFFFFFFFFFFFFFFF
 # 256 tiles = 16x16 chunks of 64x64 = 1024x1024 published cells per step shard. The cap keeps
-# a single shard's Zstd tile buffer bounded while covering Alps-/Western-US-scale regions.
+# a single shard's Zstd tile buffer bounded while covering mountain-range-scale regions.
 MAX_SPATIAL_TILES_PER_FRAME = 256
 
 

@@ -1,4 +1,4 @@
-"""Fetch and normalize native ICON-EU inputs for an existing av-wrf prep plan."""
+"""Fetch and normalize native DWD ICON inputs for an existing av-wrf prep plan."""
 
 from __future__ import annotations
 
@@ -18,8 +18,10 @@ from av_wrf.codecs import IconGribCutout, verify_icon_object
 from av_wrf.runner.bundle import LoadedBundle, load_forcing_plan
 from av_wrf.runner.forcing_icon import (
     ICON_EU,
+    ICON_GLOBAL,
     ICON_INPUT_SELECTORS,
     ICON_INVARIANT_FIELDS,
+    ICON_MODELS,
     icon_input_metadata,
 )
 from av_wrf.runner.http_request import _request
@@ -35,7 +37,7 @@ type _ObjectKeysByHour = dict[int, list[str]]
 def _read_plan(
     plan_path: Path, config_root: Path
 ) -> tuple[LoadedBundle, datetime, _Bounds, _ObjectKeysByHour]:
-    bundle, cycle, expected = load_forcing_plan(plan_path, config_root, ICON_EU)
+    bundle, cycle, expected = load_forcing_plan(plan_path, config_root, ICON_EU, ICON_GLOBAL)
     bounds, groups = _icon_plan(expected)
     return bundle, cycle, bounds, groups
 
@@ -44,7 +46,7 @@ def _icon_plan(plan: ForcingSubset) -> tuple[_Bounds, _ObjectKeysByHour]:
     groups: _ObjectKeysByHour = {}
     for hour, keys in plan["file_keys"].items():
         if isinstance(keys, str):
-            raise ValueError("Expected an ICON-EU object inventory per boundary hour")
+            raise ValueError("Expected an ICON object inventory per boundary hour")
         groups[int(hour)] = keys
     west, south, east, north = plan["bbox_wsen_deg"]
     return (west, south, east, north), groups
@@ -87,7 +89,7 @@ def _download(
     if (root / key).is_file():
         raw = cache.get_bytes(key)
         if raw is None or not _has_grib2_frame(raw):
-            raise ValueError(f"Missing or malformed cached ICON-EU object: {key}")
+            raise ValueError(f"Missing or malformed cached ICON object: {key}")
         verify_icon_object(raw, key, cycle, *icon_input_metadata(key))
         return key, sha256_hex(raw)
     last_error: httpx.HTTPError | ValueError | None = None
@@ -102,7 +104,7 @@ def _download(
             last_error = exc
             continue
         return key, put_idempotent(cache, key, raw)
-    raise RuntimeError(f"ICON-EU forcing object unavailable: {key}") from last_error
+    raise RuntimeError(f"ICON forcing object unavailable: {key}") from last_error
 
 
 def _group_keys(keys: Iterable[str]) -> dict[str, list[str]]:
@@ -130,6 +132,7 @@ def _assemble(
         if field in ICON_INVARIANT_FIELDS
     }
     fixed_set = {key for keys in fixed_fields.values() for key in keys}
+    model = ICON_MODELS[next(iter(fixed_set)).split("/")[1]]
     hourly_keys = (key for keys in keys_by_hour.values() for key in keys if key not in fixed_set)
     limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
     cache = LocalFileStore(cache_root)
@@ -139,7 +142,7 @@ def _assemble(
         raw = cache.get_bytes(key)
         # Admission decoded these exact bytes; a hash fence rejects cache replacement.
         if raw is None or sha256_hex(raw) != raw_shas.get(key):
-            raise ValueError(f"Cached ICON-EU object changed after admission: {key}")
+            raise ValueError(f"Cached ICON object changed after admission: {key}")
         return raw
 
     with httpx.Client(limits=limits, timeout=30) as client, ThreadPoolExecutor(workers) as pool:
@@ -154,13 +157,19 @@ def _assemble(
             bounds,
             source.grid_spacing_deg,
             ICON_INPUT_SELECTORS,
+            model.process,
+            model.levels.start,
         )
         raw_shas.update(pool.map(fetch, hourly_keys))
-    return _write_outputs(bundle, cycle, keys_by_hour, fixed_set, cutout, raw_shas, out, grib)
+    prefix = f"{model.path}.{cycle:%Y%m%d%H}"
+    return _write_outputs(
+        bundle, prefix, cycle, keys_by_hour, fixed_set, cutout, raw_shas, out, grib
+    )
 
 
 def _write_outputs(
     bundle: LoadedBundle,
+    prefix: str,
     cycle: datetime,
     keys_by_hour: _ObjectKeysByHour,
     fixed_set: set[str],
@@ -170,7 +179,6 @@ def _write_outputs(
     grib: bool,
 ) -> dict[int, str]:
     dest = LocalFileStore(out)
-    prefix = f"icon-eu.{cycle:%Y%m%d%H}"
     files: dict[int, str] = {}
     normalized_shas: dict[str, str] = {}
     for hour, keys in keys_by_hour.items():

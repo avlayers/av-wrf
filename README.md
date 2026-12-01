@@ -13,7 +13,7 @@ uv run av-wrf plan --product <product-id> --cycle 2026-11-12T00:00:00Z --attempt
 uv run verify
 ```
 
-[Configuration](config/README.md) binds domain, science, GFS/ICON-EU/IFS forcing,
+[Configuration](config/README.md) binds domain, science, GFS/ICON/IFS forcing,
 and output profiles into `run.lock.json`. The [runner](src/av_wrf/runner/README.md)
 acquires forcing, executes the solver, stages frames, and publishes complete
 horizons to local or S3-compatible storage. Parcel physics, subgrid terrain,

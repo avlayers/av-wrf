@@ -1,0 +1,22 @@
+# Southern Alps 1.5 km product. The 06Z ICON cycle and six-hour spin-up request forcing
+# hours f000 through f054 every third hour. The 12Z origin is 01:00 NZDT, so 48 hourly
+# leads cover two full flying days. The 06:00 deadline is advisory until solve time is
+# measured. The candidate is the same source: no other free source passes the 4.5 km
+# parent's nest gate.
+product_id: wrf-nz-alps-1p5km
+model_id: wrf-nz-alps-1p5km
+label: WRF Southern Alps 1.5 km (ICON)
+region_tz: Pacific/Auckland
+domain_profile: nz-alps-1p5km-v1
+science_profile: convection-permitting-1p5km-v1
+primary_source_profile: dwd-icon-global-v1
+candidate_source_profile: dwd-icon-global-v1
+output_profile: wrf-zarr-v3-48h
+spinup_hours: 6
+forcing_cycle_hour_utc: 6
+publish_origin_hour_utc: 12
+local_deadline_hhmm: "06:00"
+enforce_local_deadline: false
+min_horizon_hours: 36
+max_cycle_age_hours: 12
+schedule_cron_utc: "45 09 * * *"
