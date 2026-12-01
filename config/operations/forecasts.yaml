@@ -53,18 +53,18 @@ runs:
     # registers the model; then set both flags.
     scheduled: false
     notify: false
-    # Planned from the measured cell-step rate; re-plan from the first solve.
-    estimate_minutes: 300
+    # The first solve took 249 min on 32 ranks; 64 ranks should take about 150 to 165.
+    estimate_minutes: 200
     # The global mesh is about 27 GB of native objects for one cycle.
     prepare_minutes: 150
     families:
-      - c8g.8xlarge
-      - c9g.8xlarge
-      - m8g.8xlarge
-      - m9g.8xlarge
-      - r8g.8xlarge
-    vcpus: 32
-    mpi_ranks: 32
+      - c8g.16xlarge
+      - c9g.16xlarge
+      - m8g.16xlarge
+      - m9g.16xlarge
+      - r8g.16xlarge
+    vcpus: 64
+    mpi_ranks: 64
     volume: 400gb:gp3:750mbs:4000iops
     spot: true
     image_name: av-wrf-solver

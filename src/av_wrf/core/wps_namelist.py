@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from av_wrf.contracts import (
@@ -113,8 +114,31 @@ def compile_wps_namelist_sections(
     return out
 
 
+_SMOOTH_PASSES = re.compile(r"(smooth_passes\s*=\s*)\d+")
+
+
+def geogrid_table_text(stock: str, terrain_smooth_passes: int) -> str:
+    """Return GEOGRID.TBL with the model terrain smoothing pass count replaced.
+
+    The table is shared by every domain, so a nest parent is smoothed the same way.
+    https://github.com/wrf-model/WPS/blob/v4.7.0/geogrid/src/smooth_module.F#L154-L239
+    """
+    if not 1 <= terrain_smooth_passes <= 6:
+        raise ValueError("terrain_smooth_passes must be between 1 and 6")
+    blocks = re.split(r"(?m)^(?==+\s*$)", stock)
+    name = re.compile(r"(?m)^\s*name\s*=\s*HGT_M\s*$")
+    terrain = [i for i, block in enumerate(blocks) if name.search(block)]
+    if len(terrain) != 1 or len(_SMOOTH_PASSES.findall(blocks[terrain[0]])) != 1:
+        raise ValueError("GEOGRID.TBL must hold one HGT_M entry with one smooth_passes value")
+    if "smth-desmth_special" not in blocks[terrain[0]]:
+        raise ValueError("GEOGRID.TBL HGT_M entry must use smth-desmth_special")
+    blocks[terrain[0]] = _SMOOTH_PASSES.sub(rf"\g<1>{terrain_smooth_passes}", blocks[terrain[0]])
+    return "".join(blocks)
+
+
 __all__ = [
     "compile_geogrid_namelist_sections",
     "compile_wps_namelist_sections",
+    "geogrid_table_text",
     "required_forcing_forecast_hours",
 ]

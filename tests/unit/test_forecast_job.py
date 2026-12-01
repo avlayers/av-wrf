@@ -53,15 +53,20 @@ class TestSolverFamilies(unittest.TestCase):
         for target in load_targets(_OPS):
             self.assertGreaterEqual(target.prepare_minutes, 45)
 
-    def test_allowlist_is_graviton4_or_newer_8xlarge(self) -> None:
+    def test_allowlist_is_graviton4_or_newer_at_one_size(self) -> None:
+        sizes = set()
         for target in load_targets(_OPS):
-            self.assertEqual(target.families, _SOLVE_FAMILIES)
-            self.assertEqual(target.vcpus, 32)
+            size = target.vcpus // 4
+            sizes.add(size)
+            wanted = tuple(name.replace(".8xlarge", f".{size}xlarge") for name in _SOLVE_FAMILIES)
+            self.assertEqual(target.families, wanted)
+            self.assertLessEqual(target.mpi_ranks, target.vcpus)
             self.assertTrue(target.spot)
             label = solver_label("1" * 12, target)
             self.assertLess(len(label), 256)
-            self.assertIn("/cpu=32/image=ubuntu24-full-arm64/", label)
+            self.assertIn(f"/cpu={target.vcpus}/image=ubuntu24-full-arm64/", label)
             self.assertIn("spot=true", label)
+        self.assertEqual(sizes, {8, 16})
 
     def test_ten_utc_run_is_scheduled_and_notifies(self) -> None:
         target = next(

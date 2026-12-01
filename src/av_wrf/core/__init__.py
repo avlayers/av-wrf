@@ -95,6 +95,7 @@ from av_wrf.core.vertical import (
 from av_wrf.core.wps_namelist import (
     compile_geogrid_namelist_sections,
     compile_wps_namelist_sections,
+    geogrid_table_text,
     required_forcing_forecast_hours,
 )
 
@@ -140,6 +141,7 @@ __all__ = [
     "crop_sponge_2d",
     "estimate_auto_levels_agl_m",
     "forcing_domain",
+    "geogrid_table_text",
     "groom_f32_buf",
     "icon_dewpoint_to_spfh_vec",
     "ifs_dewpoint_to_spfh_vec",

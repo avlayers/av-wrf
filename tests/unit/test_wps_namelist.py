@@ -16,6 +16,7 @@ from av_wrf.contracts import BuildManifest, RunLock  # noqa: E402
 from av_wrf.core import (  # noqa: E402
     compile_geogrid_namelist_sections,
     compile_wps_namelist_sections,
+    geogrid_table_text,
     required_forcing_forecast_hours,
 )
 from av_wrf.runner import load_bundle  # noqa: E402
@@ -26,7 +27,46 @@ def _product(*, pilot: bool = False) -> str:
     return next(n for n in names if ("pilot" in n) == pilot)
 
 
+_TABLE = """===============================
+name = HGT_M
+        priority = 1
+        smooth_option = smth-desmth_special; smooth_passes=1
+        fill_missing=0.
+===============================
+name = OTHER_M
+        smooth_option = 1-2-1; smooth_passes=1
+===============================
+"""
+
+
 class TestWpsNamelist(unittest.TestCase):
+    def test_terrain_smoothing_rewrites_only_the_model_terrain_entry(self) -> None:
+        self.assertEqual(geogrid_table_text(_TABLE, 1), _TABLE)
+        text = geogrid_table_text(_TABLE, 3)
+        wanted = _TABLE.replace("special; smooth_passes=1", "special; smooth_passes=3")
+        self.assertEqual(text, wanted)
+        self.assertEqual(text.count("smooth_passes=1"), 1)
+        bad = (
+            (_TABLE, 0),
+            (_TABLE, 7),
+            (_TABLE.replace("HGT_M", "HGT_V"), 3),
+            (_TABLE + _TABLE, 3),
+            (_TABLE.replace("; smooth_passes=1\n        fill", "\n        fill"), 3),
+            (_TABLE.replace("smth-desmth_special", "smth-desmth"), 3),
+        )
+        for table, passes in bad:
+            with self.subTest(passes=passes), self.assertRaises(ValueError):
+                geogrid_table_text(table, passes)
+
+    def test_only_products_that_ask_change_terrain_smoothing(self) -> None:
+        passes = {
+            p.stem: load_bundle(ROOT / "config", p.stem).domain.terrain_smooth_passes
+            for p in (ROOT / "config" / "products").glob("*.yaml")
+        }
+        smoothed = {name for name, n in passes.items() if n != 1}
+        self.assertEqual(smoothed, {max(passes, key=lambda name: passes[name])})
+        self.assertEqual(max(passes.values()), 3)
+
     def test_nested_geogrid_uses_parent_shape_and_coarse_spacing(self) -> None:
         b = load_bundle(ROOT / "config", _product(pilot=True))
         nested = compile_geogrid_namelist_sections(b.domain, nested=True)
