@@ -31,6 +31,10 @@ if TYPE_CHECKING:
     import netCDF4
 
 
+# Land beside fixed water may stay this share of the step limit past a terrain limit.
+_MAX_LEFT_OVER_FRACTION = 0.05
+
+
 def _ocean_cells(domain: DomainProfile, water: npt.NDArray[np.bool_]) -> npt.NDArray[np.bool_]:
     selected = np.zeros(water.shape, dtype=np.bool_)
     ny, nx = water.shape
@@ -179,12 +183,15 @@ def limit_geo_em_slope(path: Path, domain: DomainProfile) -> None:
         for y, x in zip(*np.unravel_index(top, moved.shape), strict=True)
         if moved[y, x] > 0.5
     )
+    left_m = terrain_excess_m(after, land, limit_m)
     print(
         f"{path.name} slope limit {limit_m:.1f} m: {changed} cells changed, steepest step "
         f"{max_neighbour_step_m(before):.1f} -> {max_neighbour_step_m(after):.1f} m, "
-        f"left over {terrain_excess_m(after, land, limit_m):.1f} m, largest moves {cells}",
+        f"left over {left_m:.1f} m, largest moves {cells or 'none'}",
         file=sys.stderr,
     )
+    if left_m > _MAX_LEFT_OVER_FRACTION * limit_m:
+        raise ValueError(f"{path}: terrain is still {left_m:.1f} m past the slope limit")
 
 
 def pack_geog_files(paths: tuple[Path, ...], dest: Path) -> Path:

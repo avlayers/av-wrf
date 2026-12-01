@@ -11,9 +11,12 @@ type ArrF64 = npt.NDArray[np.float64]
 
 _MAX_ITERATIONS = 2000
 _TOLERANCE_M = 0.5
-_STALL_M = 0.01
-# A cell may stand above or below its four-neighbour mean by this share of the step limit.
-BUMP_FRACTION = 1.0 / 3.0
+_STALL_ITERATIONS = 50
+_STALL_GAIN_M = 0.1
+# Along either axis a cell may sit below the mean of its two neighbours by a third of the
+# step limit (a valley floor) and above it by half the step limit (a crest).
+VALLEY_FRACTION = 2.0 / 3.0
+CREST_FRACTION = 1.0
 
 
 def max_neighbour_step_m(hgt_m: ArrF64) -> float:
@@ -42,47 +45,50 @@ def _excess(hgt_m: ArrF64, land: npt.NDArray[np.bool_], axis: int, limit_m: floa
     return change
 
 
-def _bump(hgt_m: ArrF64, land: npt.NDArray[np.bool_], cap_m: float) -> ArrF64:
-    """Return each interior land cell's height change toward its four-neighbour mean."""
-    mean = (hgt_m[:-2, 1:-1] + hgt_m[2:, 1:-1] + hgt_m[1:-1, :-2] + hgt_m[1:-1, 2:]) / 4.0
-    bump = hgt_m[1:-1, 1:-1] - mean
-    over = np.sign(bump) * np.maximum(np.abs(bump) - cap_m, 0.0)
+def _curve(hgt_m: ArrF64, land: npt.NDArray[np.bool_], limit_m: float) -> ArrF64:
+    """Return each land cell's height change from over-sharp valley floors and crests."""
     change = np.zeros_like(hgt_m)
-    change[1:-1, 1:-1] = np.where(land[1:-1, 1:-1], -over, 0.0)
+    for height, mask, out in ((hgt_m, land, change), (hgt_m.T, land.T, change.T)):
+        second = height[:, :-2] + height[:, 2:] - 2.0 * height[:, 1:-1]
+        over = np.maximum(second - limit_m * VALLEY_FRACTION, 0.0)
+        over -= np.maximum(-second - limit_m * CREST_FRACTION, 0.0)
+        out[:, 1:-1] += np.where(mask[:, 1:-1], 0.5 * over, 0.0)
     return change
 
 
 def terrain_excess_m(hgt_m: ArrF64, land: npt.NDArray[np.bool_], limit_m: float) -> float:
-    """Return how far the worst land cell still is from the step and bump limits."""
+    """Return how far the worst land cell still is from the step and curvature limits."""
     steps = np.abs(_excess(hgt_m, land, 0, limit_m)) + np.abs(_excess(hgt_m, land, 1, limit_m))
-    return float(max(steps.max(), np.abs(_bump(hgt_m, land, limit_m * BUMP_FRACTION)).max()))
+    return float(max(steps.max(), np.abs(_curve(hgt_m, land, limit_m)).max()))
 
 
 def limit_terrain_step(
     hgt_m: ArrF64, land: npt.NDArray[np.bool_], limit_m: float
 ) -> tuple[ArrF64, int]:
-    """Move over-steep land cells until every step and bump is within its limit.
+    """Move land cells toward the step and curvature limits; water cells never move.
 
     A step is the difference between two cells sharing an edge and may not exceed `limit_m`.
-    A bump is a cell's height above or below the mean of its four neighbours and may not
-    exceed `limit_m * BUMP_FRACTION`. Water cells never move. Returns the new terrain and
-    the number of cells changed.
+    Curvature is the second difference along one axis: a valley floor may not exceed
+    `limit_m * VALLEY_FRACTION` and a crest `limit_m * CREST_FRACTION`. Land beside fixed
+    water can be left short of a limit; `terrain_excess_m` reports by how much. Returns the
+    new terrain and the number of cells changed.
     """
     if hgt_m.shape != land.shape or hgt_m.ndim != 2 or min(hgt_m.shape) < 3 or limit_m <= 0.0:
         raise ValueError("terrain and land mask must be matching 2D grids with a positive limit")
     if not bool(np.all(np.isfinite(hgt_m))):
         raise ValueError("terrain height must be finite")
     out = hgt_m.astype(np.float64, copy=True)
-    for _ in range(_MAX_ITERATIONS):
-        if terrain_excess_m(out, land, limit_m) <= _TOLERANCE_M:
+    best, best_at = math.inf, 0
+    for iteration in range(_MAX_ITERATIONS):
+        excess = terrain_excess_m(out, land, limit_m)
+        if excess < best - _STALL_GAIN_M:
+            best, best_at = excess, iteration
+        # Stop when within tolerance, or when fixed water keeps the rest from improving.
+        if excess <= _TOLERANCE_M or iteration - best_at >= _STALL_ITERATIONS:
             break
         # A cell can sit in four pairs, so a quarter of the summed correction never overshoots.
         move = 0.25 * (_excess(out, land, 0, limit_m) + _excess(out, land, 1, limit_m))
-        move += 0.5 * _bump(out + move, land, limit_m * BUMP_FRACTION)
-        out += move
-        # A land cell pinned between fixed water levels cannot improve; leave it as it is.
-        if float(np.abs(move).max()) < _STALL_M:
-            break
+        out += move + 0.25 * _curve(out + move, land, limit_m)
     else:
         raise ValueError(f"Terrain slope limit {limit_m:.1f} m did not converge")
     if not np.array_equal(out[~land], hgt_m[~land]):
@@ -91,7 +97,8 @@ def limit_terrain_step(
 
 
 __all__ = [
-    "BUMP_FRACTION",
+    "CREST_FRACTION",
+    "VALLEY_FRACTION",
     "limit_terrain_step",
     "max_neighbour_step_m",
     "slope_step_m",
