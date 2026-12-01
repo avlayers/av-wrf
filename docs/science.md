@@ -248,9 +248,10 @@ third of that step below the mean of its two neighbours and a crest at most half
 it above, with twice that allowance on the longer diagonal lines. A cell may sit at
 most two ninths of the step below the mean of its four neighbours. A
 steep pair of land cells meets halfway, water cells stay fixed, and the prepare log
-prints the cells changed, the steepest step before and after, and the largest moves;
-prepare fails if any land cell is left more than 5% of the step past a limit. The
-outermost rows and columns get the step limit only. The limit applies to the
+prints the cells changed, the worst breach of a limit before and after, and the
+largest moves. Prepare fails if a land cell with no water among its eight neighbours
+is left more than 5% of the step past a limit; land pinned beside fixed water is only
+reported. The outermost rows and columns get the step limit only. The limit applies to the
 forcing parent as well, where the larger grid length leaves it inert. Stock terrain
 at 1.5 km left one-cell-wide valley floors between high ridges where the surface
 pressure diagnosed from the lowest two levels fell below the lowest level, although
