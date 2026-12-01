@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import sys
 import tarfile
 from math import floor
 from numbers import Integral
@@ -142,6 +143,16 @@ def validate_geo_em(
         check_geogrid_rotation(ds, path, domain, xlong, repair=repair)
         if domain.ocean_seeds_lat_lon_deg:
             _normalize_ocean_water(ds, domain, repair=repair)
+        print(
+            terrain_steepness_line(path.name, np.asarray(ds["HGT_M"][0], dtype=np.float64)),
+            file=sys.stderr,
+        )
+
+
+def terrain_steepness_line(name: str, hgt_m: npt.NDArray[np.float64]) -> str:
+    """Summarize model terrain height and the largest step between neighbouring cells."""
+    step = max(float(np.abs(np.diff(hgt_m, axis=axis)).max()) for axis in (0, 1))
+    return f"{name} terrain: max {float(hgt_m.max()):.1f} m, steepest neighbour step {step:.1f} m"
 
 
 def pack_geog_files(paths: tuple[Path, ...], dest: Path) -> Path:
