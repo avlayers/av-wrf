@@ -10,7 +10,7 @@ metgrid_levels: 46
 metgrid_soil_levels: 9
 use_sh_qv: true
 # Operational files are typically present within this lag. Measure it on the
-# manual run before registering a GitHub schedule.
+# manual run before letting av-clock dispatch it.
 source_ready_lag_p95_hours: 3.5
 mirrors:
   - https://noaa-rrfs-ops-pds.s3.amazonaws.com

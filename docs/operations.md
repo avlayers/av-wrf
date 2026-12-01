@@ -100,9 +100,10 @@ without a consumer event, so the receipt keeps no delivered mark. Set
 workflow skips the event and
 [`notify.yml`](../.github/workflows/notify.yml) refuses it. The operations
 cron must equal the product cron.
-An empty cycle snaps to that operation's latest live origin. The 3 hour
-lateness guard applies to schedule events: a schedule more than 3 hours after
-its cron fails before any download. An explicit cycle must still be live. The
+An empty cycle snaps to that operation's latest live origin. An explicit
+cycle, which av-clock always sends, skips the 3 hour lateness guard (that
+guard only applied to schedule events) and must still be live, within the
+product's max age. The
 default attempt is `att-01`. An empty consumer environment uses the allowlist;
 `staging` or `production` overrides it. A cycle that already has `_ready.json`
 skips compute and, when the run notifies, sends the consumer event.

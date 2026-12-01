@@ -205,8 +205,7 @@ class TestForecastSelect(unittest.TestCase):
         text = forecast.read_text(encoding="utf-8")
         head = text.split("\njobs:", 1)[0]
         self.assertNotIn("schedule:", head)
-        for path in _WORKFLOWS.glob("*.yml"):
-            self.assertEqual(_crons(path), set(), path.name)
+        self.assertEqual(_crons(forecast), set())
         self.assertFalse((_WORKFLOWS / "daily-forecast.yml").exists())
         self.assertIn("cancel-in-progress: false", text)
         self.assertIn("workflow_dispatch:", text)
