@@ -55,7 +55,7 @@ runs:
     # Planned from the measured cell-step rate; re-plan from the first solve.
     estimate_minutes: 300
     # The global mesh is about 27 GB of native objects for one cycle.
-    prepare_minutes: 90
+    prepare_minutes: 150
     families:
       - c8g.8xlarge
       - c9g.8xlarge

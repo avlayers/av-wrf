@@ -190,9 +190,9 @@ def _check_window(
 ) -> None:
     if cycle.hour not in (0, 6, 12, 18):
         raise ValueError(f"No qualified {cycle:%H}Z forcing cycle for {source.profile_id}")
-    # Both models publish every hour through f078 and every third hour after it.
+    # Every cycle of both models publishes its recipe interval through f078.
     if hours[-1] > 78:
-        raise ValueError(f"ICON hourly cadence ends at f078; cycle requires f{hours[-1]:03d}")
+        raise ValueError(f"ICON recipe window ends at f078; cycle requires f{hours[-1]:03d}")
     # WPS adds a surface level to the native mass levels; soil temperature uses layer centers.
     expected = (len(model.levels) + 1, len(_SOIL_LAYERS))
     if (source.metgrid_levels, source.metgrid_soil_levels) != expected:

@@ -333,6 +333,11 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && needs.prepare.result == 'success'
       && needs.gate.outputs.count != '0'
+    # A schedule run and a dispatch of one cycle sit in different workflow groups.
+    # The later one waits here, restores the first solve's wrfout cache, and skips the solver.
+    concurrency:
+      group: forecast-solve-${{ matrix.run.product_id }}-${{ matrix.run.cycle_partition }}
+      cancel-in-progress: false
     runs-on: ${{ matrix.run.skip == '1' && 'ubuntu-latest' || matrix.run.solver_label }}
     timeout-minutes: ${{ matrix.run.timeout_minutes }}
     defaults:

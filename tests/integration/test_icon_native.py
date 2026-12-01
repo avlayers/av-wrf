@@ -199,6 +199,7 @@ def test_global_model_prunes_levels_and_derives_2m_humidity(tmp_path: Path) -> N
     humidity = next(key for key in keys if "/TD_2M/" in key)
     with pytest.raises(ValueError, match="Wrong DWD ICON GRIB2 identity"):
         verify_icon_object(raw[humidity], humidity, CYCLE, 6, (0, 0, 6, 103), 2.0, 2)
+    verify_icon_object(raw[humidity], humidity, CYCLE, 6, (0, 0, 6, 103), 2.0, 1)
     bounds = (44, 40, 44.125, 40.125)
     with (
         patch(

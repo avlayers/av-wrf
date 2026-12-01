@@ -219,7 +219,7 @@ class TestForecastSelect(unittest.TestCase):
         )
         self.assertIn("workflows/images.yml", mirror)
         self.assertIn('"${api}/dispatches"', mirror)
-        self.assertIn("group: forecast", text)
+        self.assertIn("group: forecast-${{ inputs.product_id || 'schedule' }}", text)
         self.assertLess(text.index("runs-on/action@"), text.index("actions/cache"))
         self.assertIn("extras=s3-cache+ecr-cache", text)
         publish = text.split("\n  publish:", 1)[1].split("\n  dispatch:", 1)[0]

@@ -218,6 +218,7 @@ def _execute_solver_binaries(
         "SUCCESS COMPLETE WRF",
         timeout_s,
         reject_cfl=True,
+        cfl_domain=domain_tag(lock.active_domain_id),
     )
     return (*wps, ("real", real), ("wrf", wrf))
 

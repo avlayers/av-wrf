@@ -215,7 +215,7 @@ class TestIconForcing(TestCase):
     def test_v1_inventory_reuses_static_fields_and_contains_all_levels(self) -> None:
         bundle = bundle_for_recipe(CONFIG, ICON_EU)
         ICON_EU.check_window(bundle.primary_source, bundle.domain, CYCLE, (0, 78))
-        with self.assertRaisesRegex(ValueError, "hourly cadence ends at f078"):
+        with self.assertRaisesRegex(ValueError, "recipe window ends at f078"):
             ICON_EU.check_window(bundle.primary_source, bundle.domain, CYCLE, (0, 79))
         with self.assertRaisesRegex(ValueError, "requires use_sh_qv"):
             source = replace(bundle.primary_source, use_sh_qv=False)
