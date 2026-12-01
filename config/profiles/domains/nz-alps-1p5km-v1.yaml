@@ -31,10 +31,11 @@ landuse_source: default
 ocean_seeds_lat_lon_deg: []
 lai_source: modis_lai
 varsso_source: 30s
-# Three passes hold every neighbouring-cell step on the main divide under about 700 m
-# (25 degrees) and lower the highest cell by about 80 m. With the stock single pass two
-# summit cells had surface pressure below the lowest model level.
-terrain_smooth_passes: 3
+# Neighbouring land cells may differ by at most dx*tan(24 deg), about 668 m. Valley floors,
+# crests and pits sharper than set shares of that step are eased too (docs/science.md).
+# Stock terrain left two one-cell valley floors with surface pressure below the lowest
+# model level. Only cells past a limit move; the parent grid is unaffected.
+terrain_max_slope_deg: 24.0
 parent_grid_ratio: 3
 parent_halo_cells: 56
 nest_trigger_ratio: 3.5

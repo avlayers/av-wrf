@@ -162,7 +162,7 @@ def parse_domain_profile(raw: Mapping[str, object]) -> DomainProfile:
         geog_data_path=_req_str(raw, "geog_data_path"),
         lai_source=_opt_str(raw, "lai_source", DomainProfile.lai_source),
         varsso_source=_opt_str(raw, "varsso_source", DomainProfile.varsso_source),
-        terrain_smooth_passes=_opt_int(raw, "terrain_smooth_passes", 1),
+        terrain_max_slope_deg=_opt_float(raw, "terrain_max_slope_deg", 0.0),
         parent_grid_ratio=_opt_int(raw, "parent_grid_ratio", DomainProfile.parent_grid_ratio),
         parent_halo_cells=_opt_int(raw, "parent_halo_cells", DomainProfile.parent_halo_cells),
         nest_trigger_ratio=_opt_float(raw, "nest_trigger_ratio", DomainProfile.nest_trigger_ratio),

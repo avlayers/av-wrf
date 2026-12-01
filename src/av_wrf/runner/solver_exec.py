@@ -16,7 +16,6 @@ from av_wrf.core import (
     compile_geogrid_namelist_sections,
     compile_wps_namelist_sections,
     compile_wrf_run_namelist,
-    geogrid_table_text,
     render_fortran_namelist,
     resolve_cycle_window,
     validate_domain_profile,
@@ -26,6 +25,7 @@ from av_wrf.runner.bundle import LoadedBundle, load_bundle
 from av_wrf.runner.geog import (
     extract_geog_bundle,
     geog_domain_profiles,
+    limit_geo_em_slope,
     pack_geog_files,
     validate_geo_em,
     validate_lake_initialization,
@@ -78,12 +78,9 @@ def run_geogrid(
     nested = len(profiles) > 1
     work_dir.mkdir(parents=True, exist_ok=False)
     (work_dir / "geogrid").mkdir()
-    stock, table = solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid"
-    if b.domain.terrain_smooth_passes == 1:
-        _link_file(stock, table / "GEOGRID.TBL")
-    else:
-        text = geogrid_table_text(stock.read_text("utf-8"), b.domain.terrain_smooth_passes)
-        (table / "GEOGRID.TBL").write_text(text, encoding="utf-8")
+    _link_file(
+        solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid" / "GEOGRID.TBL"
+    )
     wps_txt = render_fortran_namelist(compile_geogrid_namelist_sections(b.domain, nested=nested))
     (work_dir / "namelist.wps").write_text(wps_txt, encoding="utf-8")
     _run_native([str(exe)], work_dir, timeout_s)
@@ -105,6 +102,8 @@ def run_geogrid(
     for (tag, profile), path in zip(profiles, geo_files, strict=True):
         if not path.is_file():
             raise FileNotFoundError(f"geogrid did not produce geo_em.{tag}.nc")
+        if profile.terrain_max_slope_deg != 0.0:
+            limit_geo_em_slope(path, profile)
         validate_geo_em(path, profile, lake_depth=b.science.sf_lake_physics == 1, repair=True)
     if not nested:
         return geo_files[0], sha256_file(geo_files[0])
