@@ -3,15 +3,18 @@
 ## Forecast
 
 Each run in [`forecasts.yaml`](../config/operations/forecasts.yaml) owns its
-`schedule_cron_utc` and `scheduled` flag. A run with `scheduled: false` is
-manual: its cron snaps an empty cycle, and
-[`forecast.yml`](../.github/workflows/forecast.yml) does not register that
-cron. The workflow lists every scheduled cron because GitHub schedules are
-static. A schedule trigger starts only the scheduled operations that declare
-that cron. The workflow names no product.
+`schedule_cron_utc` and `scheduled` flag.
+[av-clock](https://github.com/avlayers/av-clock) reads that file and
+dispatches each `scheduled: true` run with `product_id` and an explicit
+`cycle` (the publish origin) once every forcing object the run reads is
+published. A run with `scheduled: false` is manual only.
+[`forecast.yml`](../.github/workflows/forecast.yml) has no GitHub cron:
+GitHub started scheduled runs four to thirteen hours late, and every one of
+them failed in `resolve`. The cron still sets the snap for a manual run
+with an empty cycle. The workflow names no product.
 
 `resolve` runs on a 2 vCPU spot runner, refuses any ref other than `main`, and
-emits the runs for the triggering cron or the dispatch input. `gate` uses the
+emits the runs for the dispatch input. `gate` uses the
 `forecast` environment and skips a cycle whose durable store already has
 `_ready.json`. Workflow concurrency is one group per dispatched product with
 `cancel-in-progress: false`, so a second dispatch of that product waits and
@@ -96,15 +99,16 @@ cache payload.
 `workflow_dispatch` runs one allowlisted operation from the default branch.
 The product field is a single-choice menu of every operation, including
 manual runs. Add the operation to the allowlist and one matching menu line.
-Register a cron only when `scheduled` is true. `notify: false` publishes
+Set `scheduled: true` for av-clock to dispatch the run. `notify: false` publishes
 without a consumer event, so the receipt keeps no delivered mark. Set
 `notify: true` once the consumer registers the model. Until then the forecast
 workflow skips the event and
 [`notify.yml`](../.github/workflows/notify.yml) refuses it. The operations
 cron must equal the product cron.
-An empty cycle snaps to that operation's latest live origin. The 3 hour
-lateness guard applies to schedule events: a schedule more than 3 hours after
-its cron fails before any download. An explicit cycle must still be live. The
+An empty cycle snaps to that operation's latest live origin. An explicit
+cycle, which av-clock always sends, skips the 3 hour lateness guard (that
+guard only applied to schedule events) and must still be live, within the
+product's max age. The
 default attempt is `att-01`. An empty consumer environment uses the allowlist;
 `staging` or `production` overrides it. A cycle that already has `_ready.json`
 skips compute and, when the run notifies, sends the consumer event.

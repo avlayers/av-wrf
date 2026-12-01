@@ -1,7 +1,8 @@
 name: forecast
 
-# Lists each scheduled cron from config/operations/forecasts.yaml.
-# GitHub schedules are static, so a new scheduled cron needs one entry here.
+# No GitHub cron: GitHub started scheduled runs hours late. av-clock dispatches
+# each scheduled operation in config/operations/forecasts.yaml with an explicit
+# cycle once its forcing is published. Do not add a schedule trigger.
 # workflow_dispatch runs one allowlisted operation on demand from main.
 # runs-on/action must stay the first step of
 # every runs-on job; extras replaces the whole list, so labels that need both
@@ -21,9 +22,6 @@ name: forecast
 # so the volume label stops sizing the workspace that holds the cache restore.
 
 on:
-  schedule:
-    - cron: '00 10 * * *'
-    - cron: '15 23 * * *'
   workflow_dispatch:
     inputs:
       product_id:

@@ -30,8 +30,8 @@ uv run av-wrf check
   Each run owns its `schedule_cron_utc`, `scheduled` and `notify` flags, solver
   `spot` flag, consumer repository, model, and environment. `scheduled: false`
   stays on the manual menu. `notify: false` publishes without the consumer
-  event. A scheduled cron also needs one workflow entry, because GitHub
-  schedules are static.
+  event. av-clock dispatches every `scheduled: true` run; the workflow has no
+  GitHub cron.
 
 Unknown keys, templating syntax, and environment interpolation are rejected at
 parse time, and `scripts/check_repo.py` rejects any
