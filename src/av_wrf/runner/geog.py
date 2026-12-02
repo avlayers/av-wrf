@@ -20,19 +20,11 @@ from av_wrf.core import (
     computational_grid_origin_xy_m,
     forcing_domain,
     latlon_to_lambert_xy_m,
-    limit_terrain_step,
-    max_neighbour_step_m,
-    slope_step_m,
-    terrain_excess_m,
 )
 from av_wrf.runner.bundle import LoadedBundle
 
 if TYPE_CHECKING:
     import netCDF4
-
-
-# Land away from water may stay at most this share of the step limit past a terrain limit.
-_MAX_LEFT_OVER_FRACTION = 0.05
 
 
 def _ocean_cells(domain: DomainProfile, water: npt.NDArray[np.bool_]) -> npt.NDArray[np.bool_]:
@@ -159,41 +151,8 @@ def validate_geo_em(
 
 def terrain_steepness_line(name: str, hgt_m: npt.NDArray[np.float64]) -> str:
     """Summarize model terrain height and the largest step between neighbouring cells."""
-    step = max_neighbour_step_m(hgt_m)
+    step = max(float(np.abs(np.diff(hgt_m, axis=axis)).max()) for axis in (0, 1))
     return f"{name} terrain: max {float(hgt_m.max()):.1f} m, steepest neighbour step {step:.1f} m"
-
-
-def limit_geo_em_slope(path: Path, domain: DomainProfile) -> None:
-    """Rewrite HGT_M so neighbouring land cells stay within the profile's slope limit."""
-    import netCDF4
-
-    limit_m = slope_step_m(domain.dx_m, domain.terrain_max_slope_deg)
-    with netCDF4.Dataset(str(path), "r+") as ds:
-        raw = ds["HGT_M"][0]
-        if np.ma.is_masked(raw):
-            raise ValueError(f"{path}: HGT_M holds missing values")
-        before = np.asarray(raw, dtype=np.float64)
-        land = np.asarray(ds["LANDMASK"][0]) == 1
-        after, changed = limit_terrain_step(before, land, limit_m)
-        ds["HGT_M"][0] = after.astype(np.float32)
-    moved = np.abs(after - before)
-    top = np.argsort(moved, axis=None)[::-1][:8]
-    cells = " ".join(
-        f"({y},{x}):{before[y, x]:.0f}>{after[y, x]:.0f}"
-        for y, x in zip(*np.unravel_index(top, moved.shape), strict=True)
-        if moved[y, x] > 0.5
-    )
-    left_m = terrain_excess_m(after, land, limit_m)
-    inland_m = terrain_excess_m(after, land, limit_m, inland_only=True)
-    print(
-        f"{path.name} slope limit {limit_m:.1f} m: {changed} cells changed, worst breach "
-        f"{terrain_excess_m(before, land, limit_m):.1f} -> {left_m:.1f} m "
-        f"({inland_m:.1f} m away from water), largest moves {cells or 'none'}",
-        file=sys.stderr,
-    )
-    # Land pinned beside fixed water may stay past a limit; land away from water may not.
-    if inland_m > _MAX_LEFT_OVER_FRACTION * limit_m:
-        raise ValueError(f"{path}: terrain is still {inland_m:.1f} m past the slope limit")
 
 
 def pack_geog_files(paths: tuple[Path, ...], dest: Path) -> Path:
@@ -245,9 +204,7 @@ def verify_geog_sources(log: str, domain: DomainProfile) -> None:
 __all__ = [
     "extract_geog_bundle",
     "geog_domain_profiles",
-    "limit_geo_em_slope",
     "pack_geog_files",
-    "terrain_steepness_line",
     "validate_geo_em",
     "validate_lake_initialization",
     "verify_geog_sources",

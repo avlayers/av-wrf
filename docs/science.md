@@ -248,24 +248,10 @@ soarable-day observations remains required before claiming skill.
 
 ### Geography
 
-A domain profile may set `terrain_max_slope_deg`. The geogrid stage then moves only
-the land cells that break a limit. Two cells sharing an edge may differ by at most
-`dx * tan(limit)`. Along a line through a cell, a valley floor may sit at most a
-third of that step below the mean of its two neighbours and a crest at most half of
-it above, with twice that allowance on the longer diagonal lines. A cell may sit at
-most two ninths of the step below the mean of its four neighbours. A
-steep pair of land cells meets halfway, water cells stay fixed, and the prepare log
-prints the cells changed, the worst breach of a limit before and after, and the
-largest moves. Prepare fails if a land cell with no water among its eight neighbours
-is left more than 5% of the step past a limit; land pinned beside fixed water is only
-reported. The outermost rows and columns get the step limit only. The limit applies to the
-forcing parent as well, where the larger grid length leaves it inert. Stock terrain
-at 1.5 km left one-cell-wide valley floors between high ridges where the surface
-pressure diagnosed from the lowest two levels fell below the lowest level, although
-no step there was over-steep. The fractions were chosen on that terrain so that no
-land cell stays as deep or as sharp as the two that failed; they are not yet verified
-by a clean run. Uniform smoothing passes soften those floors but alter
-nearly every cell and lower the highest ground.
+Model terrain is stock geogrid output with its single `smth-desmth_special` pass on
+every domain. Extra smoothing and a local slope limit were tried at 1.5 km to cure
+lowest-level pressures above `PSFC`. The cause was the pressure definition in §2,
+and stock terrain ran a full forecast without a CFL failure.
 
 Stock `30` arc-second GMTED2010 terrain remains in use. Copernicus GLO-30 is
 planned; this pass does not change the DEM.

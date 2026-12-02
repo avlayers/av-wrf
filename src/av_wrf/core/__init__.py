@@ -59,12 +59,6 @@ from av_wrf.core.schedule import (
     selected_lead_hours,
     validate_horizon_policy,
 )
-from av_wrf.core.terrain import (
-    limit_terrain_step,
-    max_neighbour_step_m,
-    slope_step_m,
-    terrain_excess_m,
-)
 from av_wrf.core.thermo import (
     CP_DRY_J_KG_K,
     G0_MPS2,
@@ -154,8 +148,6 @@ __all__ = [
     "lambert_map_scale",
     "lambert_xy_m_to_latlon",
     "latlon_to_lambert_xy_m",
-    "limit_terrain_step",
-    "max_neighbour_step_m",
     "model_column_spacing",
     "native_decomposition",
     "nesting_active",
@@ -173,8 +165,6 @@ __all__ = [
     "resolve_cycle_window",
     "resolved_domains",
     "selected_lead_hours",
-    "slope_step_m",
-    "terrain_excess_m",
     "validate_column_geometry",
     "validate_domain_profile",
     "validate_frame_columns",

@@ -36,8 +36,6 @@ class DomainProfile:
     # 10-arcminute (18.5 km) LAI/VAR_SSO tables even when 30s tiles are staged.
     lai_source: str = "modis_lai"
     varsso_source: str = "30s"
-    # Largest slope between neighbouring land cells, in degrees; 0 keeps geogrid's terrain.
-    terrain_max_slope_deg: float = 0.0
     # 1-way concentric parent buffer: d01 covers the child plus `parent_halo_cells` coarse
     # cells on every side, so a fine nest is never forced directly from a >3.5x source grid.
     parent_grid_ratio: int = 1

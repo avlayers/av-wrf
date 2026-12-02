@@ -11,11 +11,12 @@ import numpy.typing as npt
 import pytest
 
 from av_wrf.contracts import DomainProfile
-from av_wrf.core import (
-    computational_grid_origin_xy_m,
-    lambert_xy_m_to_latlon,
+from av_wrf.core import computational_grid_origin_xy_m, lambert_xy_m_to_latlon
+from av_wrf.runner.geog import (
+    terrain_steepness_line,
+    validate_geo_em,
+    validate_lake_initialization,
 )
-from av_wrf.runner.geog import validate_geo_em, validate_lake_initialization
 from tests.integration.test_netcdf_boundary import _small_domain_and_science
 
 _SEA = ((0, 1), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3))
@@ -313,3 +314,14 @@ def test_initialization_rejects_unphysical_ocean_temperature_and_bounds(
         ds[field][0, 1, 1] = temperature_k
     with pytest.raises(ValueError):
         validate_lake_initialization(geog_path, wrfinput_path)
+
+
+def test_admitted_geography_reports_terrain_steepness(
+    geography: tuple[Path, DomainProfile], capsys: pytest.CaptureFixture[str]
+) -> None:
+    path, domain = geography
+    validate_geo_em(path, domain, lake_depth=True, repair=True)
+    assert f"{path.name} terrain: max " in capsys.readouterr().err
+    hgt = np.array([[0.0, 100.0, 900.0], [0.0, 50.0, 200.0]])
+    line = terrain_steepness_line("geo", hgt)
+    assert line == "geo terrain: max 900.0 m, steepest neighbour step 800.0 m"

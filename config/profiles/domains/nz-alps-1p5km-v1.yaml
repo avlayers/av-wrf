@@ -3,7 +3,7 @@
 # is over sea. A source coarser than nest_trigger_ratio adds the concentric 4.5 km
 # parent, 207 by 186 cells, whose edges reach the Tasman Sea, the Southern Ocean,
 # Farewell Spit and Cook Strait. terrain_elevations_m are vertical-admission samples;
-# an unsmoothed 1.5 km cell holds Aoraki near 3,100 m.
+# a 1.5 km cell holds Aoraki near 3,100 m.
 profile_id: nz-alps-1p5km-v1
 earth_radius_m: 6370000.0
 center_lat_deg: -44.35
@@ -31,11 +31,6 @@ landuse_source: default
 ocean_seeds_lat_lon_deg: []
 lai_source: modis_lai
 varsso_source: 30s
-# Neighbouring land cells may differ by at most dx*tan(24 deg), about 668 m. Valley floors,
-# crests and pits sharper than set shares of that step are eased too (docs/science.md).
-# Stock terrain left two one-cell valley floors with surface pressure below the lowest
-# model level. Only cells past a limit move; the parent grid is unaffected.
-terrain_max_slope_deg: 24.0
 parent_grid_ratio: 3
 parent_halo_cells: 56
 nest_trigger_ratio: 3.5
