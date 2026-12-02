@@ -1,0 +1,50 @@
+# Temporary: run the publish transform on a solved cycle's output.
+name: geo-probe
+on:
+  push:
+    branches: [claude/project-thread-5g9gy5]
+    paths: [.github/workflows/geo-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: >-
+      runs-on=${{ github.run_id }}/family=m8g.2xlarge+m9g.2xlarge+m7g.2xlarge/volume=200gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
+    timeout-minutes: 60
+    steps:
+      - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12 && uv sync --locked
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: scratch/bundle
+          key: forecast-wrf-nz-alps-1p5km-20261202_12-att-02-wrfout
+      - name: Post each hour
+        run: |
+          set -euo pipefail
+          uv run python - <<'PY'
+          import glob
+          from pathlib import Path
+          import numpy as np
+          from av_wrf.codecs import read_wrfout_step_nc
+          from av_wrf.core.post_3d import crop2_f64, post_3d_slabs
+          from av_wrf.runner import load_bundle
+          b = load_bundle(Path("config"), "wrf-nz-alps-1p5km")
+          files = sorted(glob.glob("scratch/**/wrfout_d02*", recursive=True))
+          print("NFILES", len(files))
+          t = b.domain.bdy_trim_cells
+          for i, path in enumerate(files):
+              raw = read_wrfout_step_nc(Path(path), b.domain, b.science)
+              shared = tuple(crop2_f64(v, t, n) for v, n in ((raw.terrain_m, "HGT"), (raw.psfc_pa, "PSFC"), (raw.cos_alpha, "COSALPHA"), (raw.sin_alpha, "SINALPHA")))
+              try:
+                  slabs, _, _ = post_3d_slabs(raw, b.domain, b.science, shared, lead_h=i)
+              except Exception as exc:
+                  print("FAIL", i, raw.valid_time_utc, type(exc).__name__, str(exc)[:300])
+                  continue
+              ny, nx = shared[1].shape
+              p = np.frombuffer(slabs["pressure_pa"].buf, np.float32).reshape(-1, ny, nx)
+              gap = shared[1] - p[0]
+              mono = bool(np.all(p[1:] < p[:-1]))
+              print("OK", i, raw.valid_time_utc, "psfc-p1 min", round(float(gap.min()), 1), "median", round(float(np.median(gap)), 1), "monotonic", mono)
+          PY
