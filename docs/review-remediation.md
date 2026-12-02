@@ -232,7 +232,9 @@ owns remaining work. Numerical conventions and upstream links live in
   existing consumer dry-inverse bias. Aligning that consumer inverse remains
   open; an emergency schema v4 or extra field has no demonstrated need.
 - **Pressure and humidity: retained.** `P + PB` is total thermodynamic pressure,
-  so the proposed vapor-pressure correction would introduce an error.
+  so the proposed vapor-pressure correction would introduce an error. Published
+  `pressure_pa` has since become hydrostatic `P_HYD` to agree with `PSFC`
+  ([science](science.md#2-temperature-moisture-and-consumer-saturation-guards)); omega is encoded with that column.
   `use_sh_qv` controls later interpolation/reconstruction; GFS supplies RH.
   Removing this option would change IFS/ICON initialization.
 - **Vertical headroom: qualify.** Keep the configured BL-level floor and hard

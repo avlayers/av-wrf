@@ -34,6 +34,8 @@ def populate_3d_nc_vars(
     ):
         ds.createVariable(nm, "f4", ("Time", "bottom_top", "south_north", "west_east"))[:] = val
     ds.createVariable("PB", "f4", ("Time", "bottom_top", "south_north", "west_east"))[:] = pb
+    hyd = pb - np.float32(40.0)
+    ds.createVariable("P_HYD", "f4", ("Time", "bottom_top", "south_north", "west_east"))[:] = hyd
     ds.createVariable("PH", "f4", ("Time", "bottom_top_stag", "south_north", "west_east"))[:] = 0.0
     ds.createVariable("PHB", "f4", ("Time", "bottom_top_stag", "south_north", "west_east"))[:] = phb
     ds.createVariable("W", "f4", ("Time", "bottom_top_stag", "south_north", "west_east"))[:] = 0.1

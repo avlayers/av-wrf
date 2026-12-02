@@ -118,7 +118,7 @@ def test_reader_loads_only_selected_full_cloud_column(
         read_wrfout_step_nc(path, domain, science, require_mynn_clouds=True)
 
 
-@pytest.mark.parametrize("field", ("P", "PB"))
+@pytest.mark.parametrize("field", ("P", "PB", "P_HYD"))
 def test_reader_validates_pressure_above_exported_column(tmp_path: Path, field: str) -> None:
     domain, science = _small_domain_and_science()
     domain = replace(domain, exported_levels_k=3)

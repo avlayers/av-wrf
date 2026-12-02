@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import sys
 import unittest
+from array import array
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ for p in (ROOT, ROOT / "src"):
         sys.path.insert(0, str(p))
 
 from av_wrf.codecs import build_synthetic_wrf_step  # noqa: E402
+from av_wrf.contracts import CompMass3D, Slab3DF32  # noqa: E402
 from av_wrf.core import RawWrfStepInput, build_accum_baseline, post_frame  # noqa: E402
 from av_wrf.core.post_3d import (  # noqa: E402
     _snap_groomed_column,
@@ -137,28 +139,38 @@ class TestPost3d(unittest.TestCase):
         self.assertTrue(bool(np.all(column[1:] < column[:-1])))
         self.assertLess(float(column[0, 0, 0]), 76_158.0)
 
-    def test_isolated_steep_cells_snap_but_wide_or_large_crossings_fail(self) -> None:
-        def run(crossed: int, gap: float, above: float = 88_000.0) -> npt.NDArray[np.float32]:
-            column = np.stack([np.full((40, 50), p, dtype=np.float32) for p in (88_700.0, above)])
-            column[1].flat[1:] = np.float32(88_000.0)
-            column[0].flat[:crossed] = np.float32(88_920.5 + gap)
-            psfc = np.full((40, 50), 88_920.5)
-            _snap_groomed_column(self.raw, column, psfc, 0, 15, self.domain.dzbot_m)
-            return column
+    def test_surface_crossing_past_the_half_layer_bound_fails(self) -> None:
+        column = np.stack([np.full((4, 5), p, dtype=np.float32) for p in (88_700.0, 88_000.0)])
+        column[0, 0, 0] = np.float32(88_920.5 + 261.0)
+        with self.assertRaisesRegex(ValueError, "lowest level >= surface"):
+            _snap_groomed_column(
+                self.raw, column, np.full((4, 5), 88_920.5), 0, 15, self.domain.dzbot_m
+            )
 
-        with self.assertWarnsRegex(RuntimeWarning, "2 cells past the half-layer bound"):
-            snapped = run(2, 261.0)
-        self.assertEqual(float(snapped[0, 0, 0]), 88_920.0)
-        self.assertTrue(bool(np.all(snapped[1:] < snapped[:-1])))
-        with self.assertWarnsRegex(RuntimeWarning, "snapped at"):
-            cascaded = run(1, 544.0, above=88_966.0)
-        self.assertEqual((float(cascaded[0, 0, 0]), float(cascaded[1, 0, 0])), (88_920.0, 88_919.5))
-        for crossed, gap in ((3, 261.0), (1, 1_800.0)):
-            with (
-                self.subTest(crossed=crossed, gap=gap),
-                self.assertRaisesRegex(ValueError, f"surface .{crossed} cells past"),
-            ):
-                run(crossed, gap)
+    def _published(self, name: str) -> npt.NDArray[np.float32]:
+        slabs, _, _ = post_3d_slabs(self.raw, self.domain, self.bundle.science, self.shared)
+        return np.frombuffer(slabs[name].buf, np.float32).copy()
+
+    def test_published_pressure_is_hydrostatic_and_temperature_uses_full_pressure(self) -> None:
+        base_pressure, base_temp = self._published("pressure_pa"), self._published("temp_k")
+        # Strong mountain flow: P + PB sits above the hydrostatic PSFC at the lowest level.
+        np.frombuffer(self.raw.p_pert_pa.buf, np.float32)[:] = 600.0
+        with self.assertRaisesRegex(ValueError, "lowest level >= surface"):
+            self._published("pressure_pa")
+        hydro = array("f", self.raw.pb_pa.buf)
+        slab = Slab3DF32(self.raw.pb_pa.nz, self.raw.pb_pa.ny, self.raw.pb_pa.nx, hydro)
+        self.raw = dataclasses.replace(self.raw, p_hyd_pa=CompMass3D(slab))
+        np.testing.assert_array_equal(self._published("pressure_pa"), base_pressure)
+        self.assertTrue(bool(np.all(self._published("temp_k") > base_temp)))
+        # Omega is encoded with the published column, so its inverse stays exact.
+        omega = self._published("omega_pas")
+        np.frombuffer(hydro, np.float32)[:] *= np.float32(0.99)
+        lower = self._published("pressure_pa")
+        self.assertTrue(bool(np.all(lower < base_pressure)))
+        np.testing.assert_allclose(self._published("omega_pas"), omega * 0.99, rtol=2e-4)
+        np.frombuffer(hydro, np.float32)[:] = 0.0
+        with self.assertRaisesRegex(ValueError, "Hydrostatic 3D column pressure"):
+            self._published("pressure_pa")
 
     def test_groomed_level_fold_names_the_column(self) -> None:
         folded = np.array([[[88_000.0]], [[89_000.0]]], dtype=np.float32)
