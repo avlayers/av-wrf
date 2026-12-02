@@ -285,6 +285,7 @@ def _assemble_step_from_vars(
         v_s,
         w_s,
         afwa_mslp_pa=afwa_mslp,
+        p_hyd_pa=_r3_nc(v, nc_path, "P_HYD", t_i, dims[3], ny, nx, crop=False),
         dt_s=dt_s,
     )
 

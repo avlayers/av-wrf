@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import warnings
 from array import array
 
 import numpy as np
@@ -170,16 +169,9 @@ def _snap_groomed_column(
     # The lowest mass level sits near dzbot/2. A dry 300 K half-layer is the snap bound.
     scale_m = R_DRY_J_KG_K * WRF_T0_K / G0_MPS2
     slack = surface * np.float32(dzbot_m * 0.5 / scale_m)
-    # WRF extrapolates PSFC from the lowest levels, so on the steepest cells it can fall below
-    # level 0 or 1. Up to 0.1% of the grid may snap within 2% of PSFC; more or larger fails.
-    steep = np.subtract(p_gr[0], surface, dtype=np.float64) > slack
-    count = int(np.count_nonzero(steep))
-    if count <= max(1, steep.size // 1000):
-        slack = np.where(steep, surface * np.float32(0.02), slack)
-    name = f"lowest level >= surface ({count} cells past the half-layer bound)"
-    _raise_hard_groomed_gap(raw, p_gr[0], surface, 0, trim, lead_h, name, slack)
-    if count:
-        warnings.warn(f"{name} snapped at {raw.valid_time_utc}", RuntimeWarning, stacklevel=2)
+    _raise_hard_groomed_gap(
+        raw, p_gr[0], surface, 0, trim, lead_h, "lowest level >= surface", slack
+    )
     for level in range(1, p_gr.shape[0]):
         name = f"level {level} >= level {level - 1}"
         _raise_hard_groomed_gap(raw, p_gr[level], p_gr[level - 1], level, trim, lead_h, name)
@@ -207,7 +199,12 @@ def _validate_and_groom_3d_pressure(
         raise ValueError("Non-positive 3D pressure in post_frame")
     if not np.all(p_pa[1:] < p_pa[:-1]):
         raise ValueError("Non-monotonic 3D column pressure (pressure must decrease with height)")
-    p_buf = groom_f32_buf(p_pa[:k_exp], 17)
+    # PSFC is hydrostatic. In strong mountain flow P + PB differs from it by several hPa
+    # and can exceed PSFC at the lowest level, so the published column is the hydrostatic one.
+    published = p_pa if raw.p_hyd_pa is None else _mass_view(raw.p_hyd_pa, trim, shape)
+    if not (np.all(published[-1] > 0.0) and np.all(published[1:] < published[:-1])):
+        raise ValueError("Hydrostatic 3D column pressure must be positive and decrease with height")
+    p_buf = groom_f32_buf(published[:k_exp].astype(np.float64), 17)
     p_gr = np.frombuffer(p_buf, dtype=np.float32).reshape(k_exp, ny, nx)
     _snap_groomed_column(raw, p_gr, psfc_2d, trim, lead_h, dzbot_m)
     return p_pa, p_buf

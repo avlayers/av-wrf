@@ -48,9 +48,15 @@ their respective sides of the Zarr v3 contract:
    or invalid values at the file boundary.
 2. **Specific humidity & omission of `rhPercent`:** WRF `QVAPOR` and `Q2` are
    water-vapor mixing ratios $r$ (`kg/kg dry air`), converted via $q = r / (1 + r)$.
-   Published `pressure_pa = P + PB` is total thermodynamic pressure. WRF's moist
-   equation of state includes vapor; the dry hydrostatic coordinate pressure
-   in §3 is a separate quantity.
+   Published `pressure_pa` is WRF's hydrostatic pressure `P_HYD`, the column that
+   agrees with the hydrostatic `PSFC` published as `surface_pressure_pa`. Total
+   thermodynamic pressure `P + PB` adds the nonhydrostatic part: in strong mountain
+   flow it differed from `P_HYD` by up to 7 hPa near the ground and exceeded `PSFC`
+   at the lowest level in hundreds of cells an hour. Temperature and omega are still
+   derived from `P + PB`; rebuilt from the published pair, potential temperature
+   differs by at most about 0.7 K and dewpoint by about 0.15 K. WRF's moist equation
+   of state includes vapor; the dry hydrostatic coordinate pressure in §3 is a
+   separate quantity.
    [WRF output definitions](https://www2.mmm.ucar.edu/wrf/site/documentation/users_guide/output.html),
    [pinned equation of state](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/dyn_em/module_big_step_utilities_em.F#L1056-L1075).
    Model-level `rhPercent` is intentionally omitted because `av-layers`
