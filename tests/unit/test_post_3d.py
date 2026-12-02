@@ -162,6 +162,12 @@ class TestPost3d(unittest.TestCase):
         self.raw = dataclasses.replace(self.raw, p_hyd_pa=CompMass3D(slab))
         np.testing.assert_array_equal(self._published("pressure_pa"), base_pressure)
         self.assertTrue(bool(np.all(self._published("temp_k") > base_temp)))
+        # Omega is encoded with the published column, so its inverse stays exact.
+        omega = self._published("omega_pas")
+        np.frombuffer(hydro, np.float32)[:] *= np.float32(0.99)
+        lower = self._published("pressure_pa")
+        self.assertTrue(bool(np.all(lower < base_pressure)))
+        np.testing.assert_allclose(self._published("omega_pas"), omega * 0.99, rtol=2e-4)
         np.frombuffer(hydro, np.float32)[:] = 0.0
         with self.assertRaisesRegex(ValueError, "Hydrostatic 3D column pressure"):
             self._published("pressure_pa")

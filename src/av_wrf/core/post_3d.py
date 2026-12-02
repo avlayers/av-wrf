@@ -187,7 +187,7 @@ def _validate_and_groom_3d_pressure(
     k_exp: int,
     lead_h: int | None,
     dzbot_m: float,
-) -> tuple[ArrF64, array[float]]:
+) -> tuple[ArrF64, ArrF64, array[float]]:
     ny, nx = psfc_2d.shape
     shape = (raw.cldfra.nz, ny, nx)
     p_pa = np.add(
@@ -199,15 +199,16 @@ def _validate_and_groom_3d_pressure(
         raise ValueError("Non-positive 3D pressure in post_frame")
     if not np.all(p_pa[1:] < p_pa[:-1]):
         raise ValueError("Non-monotonic 3D column pressure (pressure must decrease with height)")
-    # PSFC is hydrostatic. In strong mountain flow P + PB differs from it by several hPa
-    # and can exceed PSFC at the lowest level, so the published column is the hydrostatic one.
-    published = p_pa if raw.p_hyd_pa is None else _mass_view(raw.p_hyd_pa, trim, shape)
+    # PSFC is hydrostatic; P + PB can exceed it in strong mountain flow. Publish P_HYD.
+    published = p_pa
+    if raw.p_hyd_pa is not None:
+        published = _mass_view(raw.p_hyd_pa, trim, shape).astype(np.float64)
     if not (np.all(published[-1] > 0.0) and np.all(published[1:] < published[:-1])):
         raise ValueError("Hydrostatic 3D column pressure must be positive and decrease with height")
-    p_buf = groom_f32_buf(published[:k_exp].astype(np.float64), 17)
+    p_buf = groom_f32_buf(published[:k_exp], 17)
     p_gr = np.frombuffer(p_buf, dtype=np.float32).reshape(k_exp, ny, nx)
     _snap_groomed_column(raw, p_gr, psfc_2d, trim, lead_h, dzbot_m)
-    return p_pa, p_buf
+    return p_pa, published, p_buf
 
 
 def _post_mslp(
@@ -248,22 +249,24 @@ def _cloud_and_thermo(
     trim, k_exp = domain.bdy_trim_cells, domain.exported_levels_k
     ny, nx = psfc.shape
     shp3 = (k_exp, ny, nx)
-    p_all, p_buf = _validate_and_groom_3d_pressure(raw, psfc, trim, k_exp, lead_h, domain.dzbot_m)
+    p_all, p_pub, p_buf = _validate_and_groom_3d_pressure(
+        raw, psfc, trim, k_exp, lead_h, domain.dzbot_m
+    )
     cloud_shape = (raw.cldfra.nz, ny, nx)
     cloud = _mass_view(raw.cldfra, trim, cloud_shape)
     # Cloud fraction is bounded by definition; tolerate only float32 round-off.
     if bool(np.any(cloud < 0.0)) or bool(np.any(cloud > 1.0 + 1e-6)):
         raise ValueError("CLDFRA outside [0, 1] in post_frame")
     cld_tot, cld_low = max_random_cloud_cover_pct(
-        cloud, p_all, _crop_sponge_2d_view(raw.psfc_pa, trim)
+        cloud, p_pub, _crop_sponge_2d_view(raw.psfc_pa, trim)
     )
-    p_pa = p_all[:k_exp]
     ph = np.frombuffer(crop_destagger_z_3d(raw.ph_stag_m2s2, trim, k_exp).buf, np.float32)
     phb = np.frombuffer(crop_destagger_z_3d(raw.phb_stag_m2s2, trim, k_exp).buf, np.float32)
     height_m = np.add(ph, phb, dtype=np.float64).reshape(shp3) / G0_MPS2
     z_buf = groom_f32_buf(height_m, 17)
     th = _mass_view(raw.theta_pert_k, trim, shp3).astype(np.float64)
-    tk = potential_to_temp_vec(th, p_pa)
+    # Temperature needs total pressure; everything published against pressure_pa does not.
+    tk = potential_to_temp_vec(th, p_all[:k_exp])
     t_buf = groom_f32_buf(tk, 15)
     validate_thermodynamic_field("temp_k", np.frombuffer(t_buf, np.float32))
     qv_in = _mass_view(raw.qvapor_kgkg, trim, shp3).astype(np.float64)
@@ -277,7 +280,7 @@ def _cloud_and_thermo(
         "cloud_low_pct": groom_2d(cld_low, 15),
         "mslp_pa": _post_mslp(raw, trim, height_m[0], tk[0], qv_in[0]),
     }
-    return p_pa, p_buf, z_buf, t_buf, tk, spfh, columns
+    return p_pub[:k_exp], p_buf, z_buf, t_buf, tk, spfh, columns
 
 
 def _wind_stats(

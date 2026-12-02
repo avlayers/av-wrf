@@ -52,8 +52,9 @@ their respective sides of the Zarr v3 contract:
    agrees with the hydrostatic `PSFC` published as `surface_pressure_pa`. Total
    thermodynamic pressure `P + PB` adds the nonhydrostatic part: in strong mountain
    flow it differed from `P_HYD` by up to 7 hPa near the ground and exceeded `PSFC`
-   at the lowest level in hundreds of cells an hour. Temperature and omega are still
-   derived from `P + PB`; rebuilt from the published pair, potential temperature
+   at the lowest level in hundreds of cells an hour. Temperature is derived from
+   `P + PB`; omega and the cloud layers use the published column, so the omega
+   inverse in §4 stays exact. Rebuilt from the published pair, potential temperature
    differs by at most about 0.7 K and dewpoint by about 0.15 K. WRF's moist equation
    of state includes vapor; the dry hydrostatic coordinate pressure in §3 is a
    separate quantity.
