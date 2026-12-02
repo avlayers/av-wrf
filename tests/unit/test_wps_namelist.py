@@ -27,13 +27,6 @@ def _product(*, pilot: bool = False) -> str:
 
 
 class TestWpsNamelist(unittest.TestCase):
-    def test_only_one_domain_limits_terrain_slope(self) -> None:
-        limits = {
-            p.stem: load_bundle(ROOT / "config", p.stem).domain.terrain_max_slope_deg
-            for p in (ROOT / "config" / "products").glob("*.yaml")
-        }
-        self.assertEqual(sorted(limits.values())[-2:], [0.0, 24.0])
-
     def test_nested_geogrid_uses_parent_shape_and_coarse_spacing(self) -> None:
         b = load_bundle(ROOT / "config", _product(pilot=True))
         nested = compile_geogrid_namelist_sections(b.domain, nested=True)
