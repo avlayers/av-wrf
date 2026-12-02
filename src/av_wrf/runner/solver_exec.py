@@ -77,8 +77,9 @@ def run_geogrid(
     nested = len(profiles) > 1
     work_dir.mkdir(parents=True, exist_ok=False)
     (work_dir / "geogrid").mkdir()
-    stock = solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW"
-    _link_file(stock, work_dir / "geogrid" / "GEOGRID.TBL")
+    _link_file(
+        solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid" / "GEOGRID.TBL"
+    )
     wps_txt = render_fortran_namelist(compile_geogrid_namelist_sections(b.domain, nested=nested))
     (work_dir / "namelist.wps").write_text(wps_txt, encoding="utf-8")
     _run_native([str(exe)], work_dir, timeout_s)

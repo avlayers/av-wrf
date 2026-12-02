@@ -250,8 +250,8 @@ soarable-day observations remains required before claiming skill.
 
 Model terrain is stock geogrid output with its single `smth-desmth_special` pass on
 every domain. Extra smoothing and a local slope limit were tried at 1.5 km to cure
-lowest-level pressures above `PSFC`; the cause was the pressure definition in §2,
-not terrain, and stock terrain ran a full forecast without a CFL failure.
+lowest-level pressures above `PSFC`. The cause was the pressure definition in §2,
+and stock terrain ran a full forecast without a CFL failure.
 
 Stock `30` arc-second GMTED2010 terrain remains in use. Copernicus GLO-30 is
 planned; this pass does not change the DEM.

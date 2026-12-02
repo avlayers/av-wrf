@@ -36,7 +36,6 @@ class DomainProfile:
     # 10-arcminute (18.5 km) LAI/VAR_SSO tables even when 30s tiles are staged.
     lai_source: str = "modis_lai"
     varsso_source: str = "30s"
-    # WPS smth-desmth_special passes over model terrain; 1 is the stock GEOGRID.TBL.
     # 1-way concentric parent buffer: d01 covers the child plus `parent_halo_cells` coarse
     # cells on every side, so a fine nest is never forced directly from a >3.5x source grid.
     parent_grid_ratio: int = 1

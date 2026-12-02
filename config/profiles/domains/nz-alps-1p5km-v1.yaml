@@ -3,7 +3,7 @@
 # is over sea. A source coarser than nest_trigger_ratio adds the concentric 4.5 km
 # parent, 207 by 186 cells, whose edges reach the Tasman Sea, the Southern Ocean,
 # Farewell Spit and Cook Strait. terrain_elevations_m are vertical-admission samples;
-# an unsmoothed 1.5 km cell holds Aoraki near 3,100 m.
+# a 1.5 km cell holds Aoraki near 3,100 m.
 profile_id: nz-alps-1p5km-v1
 earth_radius_m: 6370000.0
 center_lat_deg: -44.35
