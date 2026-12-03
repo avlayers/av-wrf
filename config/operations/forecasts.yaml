@@ -52,11 +52,9 @@ runs:
     consumer_environment: production
   - product_id: wrf-nz-alps-1p5km
     schedule_cron_utc: "45 09 * * *"
-    # Dispatch by hand until the scheduler reads this forcing and the consumer
-    # registers the model; then set both flags.
-    scheduled: false
-    notify: false
-    # The first solve took 249 min on 32 ranks; 64 ranks should take about 150 to 165.
+    scheduled: true
+    notify: true
+    # The solve took 249 min on 32 ranks and 166 min on 64.
     estimate_minutes: 200
     # The global mesh is about 27 GB of native objects for one cycle.
     prepare_minutes: 150
