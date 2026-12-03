@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import defaultdict
-from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from functools import partial
 from io import BytesIO
 from pathlib import Path
+from time import monotonic
 
 import httpx
 
@@ -107,6 +109,29 @@ def _download(
     raise RuntimeError(f"ICON forcing object unavailable: {key}") from last_error
 
 
+def _fetch_all(
+    pool: ThreadPoolExecutor, fetch: Callable[[str], tuple[str, str]], keys: list[str]
+) -> dict[str, str]:
+    # The job log streams stderr, so a prepare that hits its cap shows how far DWD got.
+    shas: dict[str, str] = {}
+    step, started = max(1, len(keys) // 10), monotonic()
+    # Count in completion order; one slow early key must not hide later downloads.
+    futures = [pool.submit(fetch, key) for key in keys]
+    try:
+        for done, future in enumerate(as_completed(futures), 1):
+            key, sha = future.result()
+            shas[key] = sha
+            if done % step == 0 or done == len(keys):
+                line = f"ICON objects {done}/{len(keys)} in {monotonic() - started:.0f} s"
+                print(line, file=sys.stderr, flush=True)
+    except BaseException:
+        # Fail fast like Executor.map: drop queued downloads instead of draining them.
+        for pending in futures:
+            pending.cancel()
+        raise
+    return shas
+
+
 def _group_keys(keys: Iterable[str]) -> dict[str, list[str]]:
     grouped: dict[str, list[str]] = defaultdict(list)
     for key in keys:
@@ -133,7 +158,7 @@ def _assemble(
     }
     fixed_set = {key for keys in fixed_fields.values() for key in keys}
     model = ICON_MODELS[next(iter(fixed_set)).split("/")[1]]
-    hourly_keys = (key for keys in keys_by_hour.values() for key in keys if key not in fixed_set)
+    hourly_keys = [key for keys in keys_by_hour.values() for key in keys if key not in fixed_set]
     limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
     cache = LocalFileStore(cache_root)
     raw_shas: dict[str, str] = {}
@@ -149,7 +174,7 @@ def _assemble(
         fetch = partial(
             _download, cycle, client=client, mirrors=source.mirrors, cache=cache, root=cache_root
         )
-        raw_shas.update(pool.map(fetch, fixed_set))
+        raw_shas.update(_fetch_all(pool, fetch, sorted(fixed_set)))
         cutout = IconGribCutout.from_native(
             fixed_fields,
             read_object,
@@ -160,7 +185,7 @@ def _assemble(
             model.process,
             model.levels.start,
         )
-        raw_shas.update(pool.map(fetch, hourly_keys))
+        raw_shas.update(_fetch_all(pool, fetch, hourly_keys))
     prefix = f"{model.path}.{cycle:%Y%m%d%H}"
     return _write_outputs(
         bundle, prefix, cycle, keys_by_hour, fixed_set, cutout, raw_shas, out, grib
