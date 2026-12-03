@@ -7,7 +7,9 @@ runs:
     scheduled: true
     notify: true
     estimate_minutes: 240
-    prepare_minutes: 45
+    # Prepare jobs took 20 to 36 min. On 2 Dec DWD served about half the usual
+    # rate and the former 45-min cap cancelled the 00Z cycle mid-download.
+    prepare_minutes: 90
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
       - c8g.8xlarge
@@ -29,7 +31,8 @@ runs:
     notify: true
     # A fixed-step c8g solve took 1h34m; re-plan from the first adaptive run.
     estimate_minutes: 240
-    prepare_minutes: 45
+    # Prepare jobs took 26 to 38 min against a former 45-min cap.
+    prepare_minutes: 60
     families:
       - c8g.8xlarge
       - c9g.8xlarge

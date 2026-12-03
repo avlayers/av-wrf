@@ -38,7 +38,8 @@ docker_av() {
   shift 2
   mkdir -p "$logs"
   docker rm -f "$cleanup_name" >/dev/null 2>&1 || true
-  docker run --name "$cleanup_name" "$@" >"$log" 2>&1 &
+  # Stream to the job log as well, so a step cancelled at its cap still shows its output.
+  docker run --name "$cleanup_name" "$@" 2>&1 | tee "$log" &
   local pid=$!
   local sampler=""
   local status=0
@@ -50,7 +51,6 @@ docker_av() {
   if [[ -n "$sampler" ]]; then
     wait "$sampler" || true
   fi
-  cat "$log"
   cleanup_name=""
   return "$status"
 }
