@@ -7,7 +7,7 @@ import json
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from functools import partial
 from io import BytesIO
@@ -115,11 +115,20 @@ def _fetch_all(
     # The job log streams stderr, so a prepare that hits its cap shows how far DWD got.
     shas: dict[str, str] = {}
     step, started = max(1, len(keys) // 10), monotonic()
-    for done, (key, sha) in enumerate(pool.map(fetch, keys), 1):
-        shas[key] = sha
-        if done % step == 0 or done == len(keys):
-            line = f"ICON objects {done}/{len(keys)} in {monotonic() - started:.0f} s"
-            print(line, file=sys.stderr, flush=True)
+    # Count in completion order; one slow early key must not hide later downloads.
+    futures = [pool.submit(fetch, key) for key in keys]
+    try:
+        for done, future in enumerate(as_completed(futures), 1):
+            key, sha = future.result()
+            shas[key] = sha
+            if done % step == 0 or done == len(keys):
+                line = f"ICON objects {done}/{len(keys)} in {monotonic() - started:.0f} s"
+                print(line, file=sys.stderr, flush=True)
+    except BaseException:
+        # Fail fast like Executor.map: drop queued downloads instead of draining them.
+        for pending in futures:
+            pending.cancel()
+        raise
     return shas
 
 
