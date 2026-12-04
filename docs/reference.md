@@ -20,7 +20,6 @@ Source: [`src/av_wrf/cli/parsers.py`](../src/av_wrf/cli/parsers.py).
 - `av-wrf post`: Stage wrfout frames into attempt-scoped sharded wrf-zarr-v3 arrays.
 - `av-wrf publish`: Verify full RunLock horizon, promote Zarr store, and CAS latest.json.
 - `av-wrf recover`: Validate a committed cycle and advance latest without recomputing it.
-- `av-wrf reconcile`: Dispatch pending _ready.json webhook idempotently (fail closed).
 
 ## Configured Products
 

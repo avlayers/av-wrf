@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import sys
 import unittest
-from array import array
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +16,6 @@ for p in (ROOT, ROOT / "src"):
         sys.path.insert(0, str(p))
 
 from av_wrf.codecs import build_synthetic_wrf_step  # noqa: E402
-from av_wrf.contracts import CompMass3D, Slab3DF32  # noqa: E402
 from av_wrf.core import RawWrfStepInput, build_accum_baseline, post_frame  # noqa: E402
 from av_wrf.core.post_3d import (  # noqa: E402
     _snap_groomed_column,
@@ -65,12 +63,12 @@ class TestPost3d(unittest.TestCase):
                     )
 
     def test_groomed_pressure_order_names_the_failing_column(self) -> None:
-        pb = np.frombuffer(self.raw.pb_pa.buf, np.float32).reshape(
-            self.raw.pb_pa.nz, self.raw.pb_pa.ny, self.raw.pb_pa.nx
+        hyd = np.frombuffer(self.raw.p_hyd_pa.buf, np.float32).reshape(
+            self.raw.p_hyd_pa.nz, self.raw.p_hyd_pa.ny, self.raw.p_hyd_pa.nx
         )
         trim = self.domain.bdy_trim_cells
         j = i = trim
-        saved = float(pb[0, j, i]), float(pb[1, j, i])
+        saved = float(hyd[0, j, i]), float(hyd[1, j, i])
         cases = (
             (
                 0,
@@ -81,8 +79,8 @@ class TestPost3d(unittest.TestCase):
         )
         for level, value, comparison, pressures in cases:
             with self.subTest(comparison=comparison):
-                pb[0, j, i], pb[1, j, i] = saved
-                pb[level, j, i] = value
+                hyd[0, j, i], hyd[1, j, i] = saved
+                hyd[level, j, i] = value
                 with self.assertRaisesRegex(ValueError, comparison) as caught:
                     post_3d_slabs(self.raw, self.domain, self.bundle.science, self.shared, lead_h=3)
                 message = str(caught.exception)
@@ -106,19 +104,19 @@ class TestPost3d(unittest.TestCase):
             (float(low[0]), float(low[1]), float(low[2])), (76084.0, 65535.75, 76084.0)
         )
         trim = self.domain.bdy_trim_cells
-        pb = np.frombuffer(self.raw.pb_pa.buf, np.float32).reshape(
-            self.raw.pb_pa.nz, self.raw.pb_pa.ny, self.raw.pb_pa.nx
+        hyd = np.frombuffer(self.raw.p_hyd_pa.buf, np.float32).reshape(
+            self.raw.p_hyd_pa.nz, self.raw.p_hyd_pa.ny, self.raw.p_hyd_pa.nx
         )
         self.shared[1][0, 0] = np.float32(87_799.5)
         surface = self._published_pressure()
         self.assertEqual(float(surface[0, 0, 0]), 87_799.0)
-        pb[1, trim, trim] = np.float32(87_799.8)
+        hyd[1, trim, trim] = np.float32(87_799.8)
         self.shared[1][0, 0] = np.float32(88_000.0)
         levels = self._published_pressure()
         self.assertEqual(float(levels[1, 0, 0]), 87_799.5)
         self.assertTrue(bool(np.all(levels[1:] < levels[:-1])))
-        pb[0, trim, trim] = np.float32(87_799.7)
-        pb[1, trim, trim] = np.float32(87_799.4)
+        hyd[0, trim, trim] = np.float32(87_799.7)
+        hyd[1, trim, trim] = np.float32(87_799.4)
         self.shared[1][0, 0] = np.float32(87_799.0)
         cascaded = self._published_pressure()
         self.assertEqual((float(cascaded[0, 0, 0]), float(cascaded[1, 0, 0])), (87_798.5, 87_798.0))
@@ -155,11 +153,7 @@ class TestPost3d(unittest.TestCase):
         base_pressure, base_temp = self._published("pressure_pa"), self._published("temp_k")
         # Strong mountain flow: P + PB sits above the hydrostatic PSFC at the lowest level.
         np.frombuffer(self.raw.p_pert_pa.buf, np.float32)[:] = 600.0
-        with self.assertRaisesRegex(ValueError, "lowest level >= surface"):
-            self._published("pressure_pa")
-        hydro = array("f", self.raw.pb_pa.buf)
-        slab = Slab3DF32(self.raw.pb_pa.nz, self.raw.pb_pa.ny, self.raw.pb_pa.nx, hydro)
-        self.raw = dataclasses.replace(self.raw, p_hyd_pa=CompMass3D(slab))
+        hydro = self.raw.p_hyd_pa.buf
         np.testing.assert_array_equal(self._published("pressure_pa"), base_pressure)
         self.assertTrue(bool(np.all(self._published("temp_k") > base_temp)))
         # Omega is encoded with the published column, so its inverse stays exact.

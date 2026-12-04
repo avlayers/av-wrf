@@ -19,16 +19,13 @@ from av_wrf.runner import (
     check_product_config,
     load_build_manifest,
     load_bundle,
-    load_ready_receipt,
     load_run_lock,
     open_store,
     parse_cycle_arg,
     plan_product_cycle,
     post_cycle_from_inputs,
-    post_webhook_json,
     prep_cycle_namelists,
     publish_cycle_receipt,
-    reconcile_dispatch,
     recover_committed_cycle,
     run_geogrid,
     run_wrf_cycle,
@@ -200,37 +197,12 @@ def _run_recover_cmd(
     }
 
 
-def _run_reconcile_cmd(
-    args: argparse.Namespace,
-    env: RuntimeEnv,
-    bundle: LoadedBundle,
-    orig_utc: str,
-    part: str,
-) -> dict[str, object]:
-    dst_store = open_store(args.store_uri or env.store_uri, s3=env.s3)
-    rec = load_ready_receipt(dst_store, bundle.product.model_id, part)
-    if args.attempt is not None and rec.attempt_id != args.attempt:
-        raise ValueError(f"Expected published attempt {args.attempt!r}, got {rec.attempt_id!r}")
-    if rec.publish_origin_utc != orig_utc:
-        raise ValueError("Published receipt origin does not match the requested cycle")
-    target_url = str(args.webhook_url).strip() or env.webhook_url
-    sent = reconcile_dispatch(
-        dst_store,
-        rec,
-        lambda r: post_webhook_json(target_url, r, bearer_token=env.webhook_token),
-        destination_id=target_url,
-    )
-    return {"status": "reconciled", "dispatched_now": sent, "cycle": part}
-
-
 def _dispatch_cycle_cmd(args: argparse.Namespace, env: RuntimeEnv, cfg_dir: Path) -> int:
     prod_id, att = str(args.product), str(args.attempt)
     bundle = load_bundle(cfg_dir, prod_id)
     orig_utc, part = parse_cycle_arg(str(args.cycle), bundle.product)
     if args.command == "recover":
         out = _run_recover_cmd(args, env, bundle, orig_utc, part)
-    elif args.command == "reconcile":
-        out = _run_reconcile_cmd(args, env, bundle, orig_utc, part)
     else:
         stg_store = open_store(env.stage_store_uri, s3=env.s3)
         if args.command in {"plan", "prep", "solve"}:
@@ -271,18 +243,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     env = load_runtime_env()
-    if (
-        args.command in _CYCLE_CMDS
-        and args.command not in {"reconcile", "recover"}
-        and not env.stage_store_uri
-    ):
+    if args.command in _CYCLE_CMDS and args.command != "recover" and not env.stage_store_uri:
         parser.error("Set AV_WRF_STAGE_STORE_URI or AV_WRF_STORE_URI for cycle staging")
-    if args.command in {"publish", "reconcile", "recover"} and not (
-        args.store_uri or env.store_uri
-    ):
+    if args.command in {"publish", "recover"} and not (args.store_uri or env.store_uri):
         parser.error("Set AV_WRF_STORE_URI or pass --store-uri for the destination")
-    if args.command == "reconcile" and not (args.webhook_url.strip() or env.webhook_url):
-        parser.error("Set AV_WRF_WEBHOOK_URL or pass --webhook-url for dispatch")
     cfg_dir = Path(args.config_dir)
     if args.command == "check":
         prod_opt = str(args.product) if args.product is not None else None

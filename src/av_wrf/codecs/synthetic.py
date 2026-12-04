@@ -134,6 +134,8 @@ def build_synthetic_wrf_step(
         u_stag_mps=u_s,
         v_stag_mps=v_s,
         w_stag_mps=w_s,
+        # P = 0, so the hydrostatic column equals PB.
+        p_hyd_pa=CompMass3D(Slab3DF32(nz=nz, ny=ny, nx=nx, buf=array("f", pb.buf))),
         dt_s=15,
     )
 

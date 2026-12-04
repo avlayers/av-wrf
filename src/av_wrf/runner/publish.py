@@ -337,7 +337,7 @@ def publish_cycle_receipt(
 
 
 def load_ready_receipt(store: ObjectStore, model_id: str, cycle_partition: str) -> ReadyReceipt:
-    """Load an immutable ReadyReceipt from ObjectStore for webhook reconciliation."""
+    """Load an immutable ReadyReceipt from ObjectStore for dispatch reconciliation."""
     root = published_cycle_prefix(model_id, cycle_partition)
     receipt = _read_ready(store, root, model_id, cycle_partition)
     if receipt is None:

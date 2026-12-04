@@ -1,4 +1,4 @@
-"""Exercise local publication locking, latest ordering, and webhook transport."""
+"""Exercise local publication locking, latest ordering, and dispatch claims."""
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -7,10 +7,8 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from threading import Event
-from traceback import format_exception
 from unittest.mock import patch
 
-import httpx
 import pytest
 
 from av_wrf.contracts import BuildManifest, ReadyReceipt, RunLock, SolverReceipt
@@ -19,13 +17,11 @@ from av_wrf.runner import (
     LocalFileStore,
     ObjectStore,
     attempt_stage_prefix,
-    dispatch_idempotency_key,
     json_bytes,
     load_bundle,
     load_ready_receipt,
     plan_product_cycle,
     post_cycle_from_inputs,
-    post_webhook_json,
     publish_cycle_receipt,
     published_cycle_prefix,
     put_idempotent,
@@ -306,7 +302,7 @@ def test_latest_pointer_compares_instants(tmp_path: Path, receipt: ReadyReceipt)
 
 def test_rejected_webhook_can_retry_delivery(tmp_path: Path, receipt: ReadyReceipt) -> None:
     store = LocalFileStore(tmp_path)
-    with pytest.raises(RuntimeError, match=r"Consumer webhook rejected .*: 503"):
+    with pytest.raises(RuntimeError, match=r"Consumer event rejected .*: 503"):
         reconcile_dispatch(store, receipt, lambda _: 503)
     assert reconcile_dispatch(store, receipt, lambda _: 204)
     assert not reconcile_dispatch(store, receipt, lambda _: pytest.fail("Already delivered"))
@@ -323,27 +319,3 @@ def test_dispatch_adopts_lost_write_responses(tmp_path: Path, receipt: ReadyRece
     with patch.object(store, "compare_and_swap", side_effect=lose_response):
         assert reconcile_dispatch(store, receipt, lambda _: 204)
         assert not reconcile_dispatch(store, receipt, lambda _: pytest.fail("Already delivered"))
-
-
-def test_webhook_tls_bearer_and_error_redaction(receipt: ReadyReceipt) -> None:
-    url = "https://example.invalid/endpoint"
-    token = "secret-token"
-    with patch("av_wrf.runner.dispatch.httpx.post", return_value=httpx.Response(202)) as post:
-        for unsafe in (
-            "http://example.invalid",
-            f"https://{token}@example.invalid",
-            f"{url}?x={token}",
-        ):
-            with pytest.raises(ValueError, match="requires HTTPS"):
-                post_webhook_json(unsafe, receipt, bearer_token=token)
-        post.assert_not_called()
-        assert post_webhook_json(url, receipt, bearer_token=token) == 202
-        assert post.call_args.kwargs["headers"]["Authorization"] == f"Bearer {token}"
-        assert post.call_args.kwargs["headers"]["Idempotency-Key"] == dispatch_idempotency_key(
-            receipt, url
-        )
-        assert post.call_args.kwargs["follow_redirects"] is False
-        post.side_effect = httpx.ConnectError(f"Sensitive destination {url}/{token}")
-        with pytest.raises(RuntimeError, match="Consumer webhook request failed") as failure:
-            post_webhook_json(url, receipt, bearer_token=token)
-        assert token not in "".join(format_exception(failure.value))

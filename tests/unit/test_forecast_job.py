@@ -40,13 +40,8 @@ class TestSolverFamilies(unittest.TestCase):
             label = workflow.split(f"\n  {job}:", 1)[1].split("runs-on=", 1)[1].split("\n", 1)[0]
             self.assertIn(f"/family={'+'.join(_RESTORE_FAMILIES)}/", label)
 
-    def test_prepare_cap_and_solve_queue_come_from_the_run(self) -> None:
+    def test_prepare_cap_comes_from_the_run(self) -> None:
         text = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
-        solve = text.split("\n  solve:", 1)[1].split("\n  publish:", 1)[0]
-        self.assertIn(
-            "group: forecast-solve-${{ matrix.run.product_id }}-${{ matrix.run.cycle_partition }}",
-            solve,
-        )
         prepare = text.split("\n  prepare:", 1)[1].split("\n  solve:", 1)[0]
         self.assertIn("timeout-minutes: ${{ matrix.run.prepare_minutes }}", prepare)
         self.assertIn('"prepare_minutes":10', text)
@@ -72,7 +67,6 @@ class TestSolverFamilies(unittest.TestCase):
         target = next(
             item for item in load_targets(_OPS) if item.schedule_cron_utc == "00 10 * * *"
         )
-        self.assertTrue(target.scheduled)
         self.assertTrue(target.notify)
         workflow = (ROOT / ".github/workflows/forecast.yml").read_text(encoding="utf-8")
         # av-clock dispatches it; the workflow carries no GitHub cron.
@@ -82,10 +76,9 @@ class TestSolverFamilies(unittest.TestCase):
         jobs = select_runs(
             ROOT / "config",
             _OPS,
-            mode="schedule",
+            product_id=target.product_id,
             now=now,
             run_id="run-1",
-            cron=target.schedule_cron_utc,
         )
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0].product_id, target.product_id)
@@ -127,7 +120,6 @@ class TestSolverFamilies(unittest.TestCase):
                 select_runs(
                     ROOT / "config",
                     path,
-                    mode="dispatch",
                     now=datetime(2026, 6, 2, 10, 30, tzinfo=UTC),
                     run_id="run-1",
                     product_id=target.product_id,

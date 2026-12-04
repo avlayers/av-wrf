@@ -26,7 +26,6 @@ _ENVIRONMENTS = frozenset({"staging", "production"})
 class ForecastTarget:
     product_id: str
     schedule_cron_utc: str
-    scheduled: bool
     notify: bool
     estimate_minutes: int
     prepare_minutes: int
@@ -146,10 +145,10 @@ def repository_parts(repository: str) -> tuple[str, str]:
 def _target(item: dict[str, object]) -> ForecastTarget:
     repository, model, environment = _consumer(item)
     vcpus = _req_int(item, "vcpus")
+    _req_bool(item, "scheduled")  # av-clock dispatches on it.
     return ForecastTarget(
         product_id=_req_str(item, "product_id"),
         schedule_cron_utc=_daily_cron(_req_str(item, "schedule_cron_utc")),
-        scheduled=_req_bool(item, "scheduled"),
         notify=_req_bool(item, "notify"),
         estimate_minutes=_req_int(item, "estimate_minutes"),
         prepare_minutes=_req_int(item, "prepare_minutes"),

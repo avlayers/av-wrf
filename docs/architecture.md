@@ -6,7 +6,7 @@ during `prep`, verifies `forcing_manifest.json` and runs `WPS` + `WRF-ARW` insid
 a pinned Linux container, stages `Times`-indexed native model-level shards with
 `[64, 64]` inner chunks under an attempt prefix, verifies the complete `RunLock`
 horizon, commits `_ready.json`, advances `latest.json` via compare-and-swap, and
-dispatches a consumer webhook with expiring leases.
+dispatches a consumer `repository_dispatch` event with expiring leases.
 
 ```mermaid
 flowchart LR
@@ -61,7 +61,7 @@ flowchart TB
   admission, committed object hash checks on recovery), `solver.py` +
   `solver_exec.py` (active-domain validation, native execution, child history
   hashes, and stage wall times), `geog.py` (deterministic geography bundles), and
-  `dispatch.py` (expiring-lease webhook delivery).
+  `dispatch.py` (expiring-lease consumer event delivery).
 - `runner/s3.py` uses boto3 for signing, credentials, connections and retries;
   the adapter owns conditional operations and opaque ETags. `http_request.py`
   shares Tenacity retries over HTTPX, while source adapters own index parsing,
@@ -76,8 +76,8 @@ flowchart TB
   diagnostics beside it. Retention must preserve payloads referenced by ready
   receipts. AWS requires `s3:ListBucket` to distinguish absent keys from
   denied reads.
-- The webhook receiver deduplicates by `Idempotency-Key` because an interrupted
-  delivery can be retried after its lease expires.
+- The consumer must tolerate a repeated event because an interrupted delivery
+  can be retried after its lease expires.
 - Published objects have independent storage from staged objects. Keep staging
   for replay to additional destinations. Pass `publish --prune-stage` on the
   final promotion when local staging is no longer needed. Post, promotion

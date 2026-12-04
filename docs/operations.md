@@ -19,10 +19,8 @@ emits the runs for the dispatch input. `gate` uses the
 `_ready.json`. Workflow concurrency is one group per dispatched product with
 `cancel-in-progress: false`, so a second dispatch of that product waits and
 then sees that receipt, and a long solve does not hold another product's
-cycle. Schedule triggers share one group. The solve job has its own group per
-product and cycle, so a schedule run and a dispatch of one cycle solve once: the
-later job waits and restores the first solve's wrfout cache. Mirror, prepare, solve, and publish
-run only when something is still unpublished. Each operation sets
+cycle. Mirror, prepare, solve, and publish run only when something is still
+unpublished. Each operation sets
 `prepare_minutes`, the prepare job cap; size it from the measured download.
 
 Prepare and publish stay on 2 vCPU spot runners. Publish uses the operation
@@ -108,10 +106,8 @@ workflow skips the event and
 [`notify.yml`](../.github/workflows/notify.yml) refuses it. The operations
 cron must equal the product cron.
 An empty cycle snaps to that operation's latest live origin. An explicit
-cycle, which av-clock always sends, skips the 3 hour lateness guard (that
-guard only applied to schedule events) and must still be live, within the
-product's max age. The
-default attempt is `att-01`. An empty consumer environment uses the allowlist;
+cycle, which av-clock always sends, must still be live, within the
+product's max age. The default attempt is `att-01`. An empty consumer environment uses the allowlist;
 `staging` or `production` overrides it. A cycle that already has `_ready.json`
 skips compute and, when the run notifies, sends the consumer event.
 [`notify.yml`](../.github/workflows/notify.yml) sends that event by itself.

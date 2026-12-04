@@ -128,7 +128,6 @@ def test_product_is_one_domain_and_requests_thirty_one_hours() -> None:
         for item in load_targets(_ROOT / "config/operations/forecasts.yaml")
         if item.product_id == bundle.product.product_id
     )
-    assert run.scheduled is True
     assert run.notify is True
     RRFS.check_window(bundle.primary_source, bundle.domain, _CYCLE, hours)
     text = RRFS.vtable_text or ""

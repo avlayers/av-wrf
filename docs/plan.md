@@ -10,7 +10,7 @@ Build a lean, testable regional WRF forecasting producer in `av-wrf` with a pure
    - **Deferred until baseline skill and cost are measured:** Additional NH/SH regions (Phase 6), CONUS experiments against operational [NOAA RRFS](https://www.noaa.gov/news-release/noaa-weather-modeling-hits-key-milestone-with-rapid-refresh-forecast-system-debut), operational promotion of `1 km` child nests (implementation sequence below), cross-cycle warm land-state splicing, `Auto` model switching, secondary compute backends, and experimental solver engines (`MPAS`, `WRF-JAX`).
 3. **Pure numerical core + thin effectful runner.**
    - The pure core handles grid geometry, namelists, vertical checks, thermodynamics, and accumulated fields over each published window.
-   - The runner verifies source-specific forcing, runs WPS and WRF, publishes under a filesystem cycle lock, and dispatches webhooks with expiring claims. Shared staging supports replay to multiple destinations.
+   - The runner verifies source-specific forcing, runs WPS and WRF, publishes under a filesystem cycle lock, and dispatches consumer events with expiring claims. Shared staging supports replay to multiple destinations.
 4. **Provisional -> Consumer-Owned Contract + Independent Oracle.**
    - `vendor/producer-contract/wrf-zarr-v3.schema.json` starts as `"provisional-phase-1"` in `av-wrf` while `av-layers` completes its v5 cutover; Milestone 1 promotes `wrf-zarr-v3.schema.json` + `createZarrV3Provider` into `av-layers/packages/contracts/` (`scripts/sync_contract.py --from-consumer ../av-layers`).
    - Both sides are verified against an independent `PROJ` (`+proj=lcc +R=6370000`) + analytic thermodynamic oracle (`tests/oracle/reference_cases.py`).

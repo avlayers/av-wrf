@@ -1,17 +1,14 @@
-"""Single-flight destination-scoped webhook reconciler with expiring leases and CAS takeover."""
+"""Single-flight destination-scoped consumer event delivery with expiring leases."""
 
 from __future__ import annotations
 
 import contextlib
 import json
 import math
-import re
 import time
 import uuid
 from collections.abc import Callable
 from time import monotonic
-
-import httpx
 
 from av_wrf.contracts import ReadyReceipt
 from av_wrf.runner.publish_verify import verify_published_diagnostics
@@ -30,7 +27,7 @@ def _destination_tag(destination_id: str) -> str:
     return sha256_hex(destination_id.strip().encode("utf-8"))[:16]
 
 
-def dispatch_idempotency_key(receipt: ReadyReceipt, destination_id: str = "default") -> str:
+def _idempotency_key(receipt: ReadyReceipt, destination_id: str = "default") -> str:
     """Return stable deduplication key bound to model, cycle, attempt, and destination."""
     dest_tag = _destination_tag(destination_id)
     return f"{receipt.model_id}:{receipt.cycle_partition}:{receipt.attempt_id}:{dest_tag}"
@@ -43,41 +40,6 @@ def dispatch_receipt_key(receipt: ReadyReceipt, destination_id: str = "default")
         f"{published_cycle_prefix(receipt.model_id, receipt.cycle_partition)}"
         f"/_dispatched/{dest_tag}.json"
     )
-
-
-def post_webhook_json(
-    webhook_url: str, receipt: ReadyReceipt, timeout_s: float = 15.0, *, bearer_token: str = ""
-) -> int:
-    """POST ReadyReceipt over TLS with a stable idempotency key and optional bearer auth."""
-    clean_url = webhook_url.strip()
-    try:
-        url = httpx.URL(clean_url)
-    except httpx.InvalidURL:
-        raise ValueError("Invalid HTTPS webhook URL") from None
-    if url.scheme != "https" or not url.host or url.userinfo or url.query or url.fragment:
-        raise ValueError(
-            "Webhook URL requires HTTPS with no embedded credentials, query or fragment"
-        )
-    headers = {
-        "Content-Type": "application/json",
-        "Idempotency-Key": dispatch_idempotency_key(receipt, clean_url),
-        "User-Agent": "av-wrf/0.1.0",
-    }
-    if bearer_token:
-        if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", bearer_token):
-            raise ValueError("Invalid webhook bearer token")
-        headers["Authorization"] = f"Bearer {bearer_token}"
-    try:
-        resp = httpx.post(
-            url,
-            content=json_bytes(receipt.to_doc()),
-            headers=headers,
-            timeout=timeout_s,
-            follow_redirects=False,
-        )
-    except (httpx.RequestError, httpx.InvalidURL):
-        raise RuntimeError("Consumer webhook request failed") from None
-    return resp.status_code
 
 
 def _is_active_inflight_lease(doc: dict[str, object], now_s: float) -> bool:
@@ -142,13 +104,13 @@ def _claim_dispatch_slot(
 def reconcile_dispatch(
     store: ObjectStore,
     receipt: ReadyReceipt,
-    send_webhook: Callable[[ReadyReceipt], int],
+    send: Callable[[ReadyReceipt], int],
     *,
     destination_id: str = "default",
     lease_seconds: float = DEFAULT_DISPATCH_LEASE_S,
     now_unix_s: float | None = None,
 ) -> bool:
-    """Single-flight per-destination webhook delivery with expiring lease recovery."""
+    """Single-flight per-destination consumer event with expiring lease recovery."""
     root = published_cycle_prefix(receipt.model_id, receipt.cycle_partition)
     verify_published_diagnostics(store, root, receipt)
     started = monotonic()
@@ -157,7 +119,7 @@ def reconcile_dispatch(
         raise ValueError("Dispatch requires a finite clock and a positive finite lease")
     key = dispatch_receipt_key(receipt, destination_id)
     identity = {
-        "idempotency_key": dispatch_idempotency_key(receipt, destination_id),
+        "idempotency_key": _idempotency_key(receipt, destination_id),
         "model_id": receipt.model_id,
         "cycle_partition": receipt.cycle_partition,
         "attempt_id": receipt.attempt_id,
@@ -166,13 +128,11 @@ def reconcile_dispatch(
     if claim_tok is None:
         return False
     if monotonic() - started >= lease_seconds:
-        raise RuntimeError("Dispatch lease expired while claiming delivery; retry reconcile")
+        raise RuntimeError("Dispatch lease expired while claiming delivery; dispatch again")
     try:
-        status_code = send_webhook(receipt)
+        status_code = send(receipt)
         if not (200 <= status_code < 300):
-            raise RuntimeError(
-                f"Consumer webhook rejected {receipt.cycle_partition}: {status_code}"
-            )
+            raise RuntimeError(f"Consumer event rejected {receipt.cycle_partition}: {status_code}")
     except Exception:
         failed_doc = json_bytes({"state": "failed", **identity})
         with contextlib.suppress(CASConflict):
@@ -196,8 +156,6 @@ def reconcile_dispatch(
 
 
 __all__ = [
-    "dispatch_idempotency_key",
     "dispatch_receipt_key",
-    "post_webhook_json",
     "reconcile_dispatch",
 ]

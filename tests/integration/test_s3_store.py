@@ -36,7 +36,8 @@ def test_client_configuration_and_credential_chain() -> None:
     assert kwargs["aws_session_token"] == "session"
     assert store._client.meta.endpoint_url == _CONFIG.endpoint
     assert store._client.meta.config.__dict__["proxies"] == {}
-    assert store._client.meta.config.__dict__["s3"] == {"addressing_style": "path"}
+    # botocore merges ~/.aws/config s3 settings into this dict; check only the key set here.
+    assert store._client.meta.config.__dict__["s3"]["addressing_style"] == "path"
     assert store._client.meta.config.__dict__["request_checksum_calculation"] == "when_required"
     assert store._client.meta.config.__dict__["response_checksum_validation"] == "when_required"
     assert store._client.meta.config.__dict__["retries"] == {

@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 from collections.abc import Iterator
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from av_wrf.cli import load_runtime_env, main
 from av_wrf.codecs import build_synthetic_wrf_baseline, build_synthetic_wrf_step
 from av_wrf.contracts import (
     BuildManifest,
@@ -215,43 +210,3 @@ def test_recover_valid_fixture_returns_current(tmp_path: Path) -> None:
     assert recovered.attempt_id == receipt.attempt_id
     assert latest == "current"
     assert store.get_bytes(_latest_key(receipt)) == before
-
-
-def test_notify_reconcile_ignores_current_config_changes(tmp_path: Path) -> None:
-    cfg, bundle, store, part, receipt = _published_fixture(tmp_path)
-    product_path = cfg / "products" / f"{bundle.product.product_id}.yaml"
-    product_path.write_text(
-        product_path.read_text(encoding="utf-8") + "\n# comment\n", encoding="utf-8"
-    )
-    ready_before = store.get_bytes(_ready_key(receipt))
-    latest_before = store.get_bytes(_latest_key(receipt))
-    args = [
-        "reconcile",
-        "--config-dir",
-        str(cfg),
-        "--product",
-        bundle.product.product_id,
-        "--cycle",
-        part,
-        "--store-uri",
-        (tmp_path / "store").as_uri(),
-        "--webhook-url",
-        "https://example.invalid",
-    ]
-    env = load_runtime_env({})
-    with (
-        patch("av_wrf.cli.main.load_runtime_env", return_value=env),
-        patch("av_wrf.cli.main.post_webhook_json", return_value=204),
-        redirect_stdout(StringIO()) as stdout,
-    ):
-        assert main(args) == 0
-    assert json.loads(stdout.getvalue())["status"] == "reconciled"
-    assert store.get_bytes(_ready_key(receipt)) == ready_before
-    assert store.get_bytes(_latest_key(receipt)) == latest_before
-    with (
-        patch("av_wrf.cli.main.load_runtime_env", return_value=env),
-        patch("av_wrf.cli.main.post_webhook_json", return_value=204),
-        redirect_stdout(StringIO()) as stdout,
-    ):
-        assert main(args) == 0
-    assert json.loads(stdout.getvalue())["dispatched_now"] is False
