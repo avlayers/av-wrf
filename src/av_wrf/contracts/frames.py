@@ -68,10 +68,10 @@ class RawWrfStepInput:
     u_stag_mps: CompStagX3D
     v_stag_mps: CompStagY3D
     w_stag_mps: CompStagZ3D
-    afwa_mslp_pa: CompMass2D | None = None
     # WRF hydrostatic pressure on mass levels. PSFC is hydrostatic too, so this is the
     # column that agrees with it; P + PB adds the nonhydrostatic part.
-    p_hyd_pa: CompMass3D | None = None
+    p_hyd_pa: CompMass3D
+    afwa_mslp_pa: CompMass2D | None = None
     # WRF adaptive RK3 step length at this output time; falls back to science.time_step_s.
     dt_s: float | None = None
 

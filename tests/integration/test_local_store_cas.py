@@ -1,4 +1,4 @@
-"""Integration tests: atomic store CAS, expiring webhook leases, and shard corruption checks."""
+"""Integration tests: atomic store CAS, expiring dispatch leases, and shard corruption checks."""
 
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ from av_wrf.runner import (  # noqa: E402
     plan_product_cycle,
     post_cycle_from_inputs,
     post_manifest_key,
-    post_webhook_json,
     publish_cycle_receipt,
     reconcile_dispatch,
     sha256_hex,
@@ -157,9 +156,6 @@ class TestLocalFileStoreAndDispatch(unittest.TestCase):
                 "sha256:test",
             )
             receipt = ready_with_diagnostics(store, receipt)
-            with self.assertRaises(ValueError):
-                reconcile_dispatch(store, receipt, lambda r: post_webhook_json("", r))
-
             calls: list[str] = []
 
             def send_hook(rec: ReadyReceipt) -> int:

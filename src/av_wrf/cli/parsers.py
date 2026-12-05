@@ -16,7 +16,6 @@ CLI_COMMANDS: tuple[tuple[str, str], ...] = (
     ("post", "Stage wrfout frames into attempt-scoped sharded wrf-zarr-v3 arrays."),
     ("publish", "Verify full RunLock horizon, promote Zarr store, and CAS latest.json."),
     ("recover", "Validate a committed cycle and advance latest without recomputing it."),
-    ("reconcile", "Dispatch pending _ready.json webhook idempotently (fail closed)."),
 )
 
 _CYCLE_CMDS = {name for name, _ in CLI_COMMANDS if name not in {"check", "geog"}}
@@ -35,8 +34,7 @@ def _add_cycle_flags(cmd_name: str, cmd: argparse.ArgumentParser) -> None:
     if cmd_name not in _CYCLE_CMDS:
         return
     cmd.add_argument("--cycle", required=True, help="Publish origin ISO UTC or YYYYMMDD/HH")
-    attempt = None if cmd_name == "reconcile" else "att-01"
-    cmd.add_argument("--attempt", default=attempt, help="Attempt identifier")
+    cmd.add_argument("--attempt", default="att-01", help="Attempt identifier")
 
 
 def _add_plan_flags(cmd_name: str, cmd: argparse.ArgumentParser) -> None:
@@ -104,9 +102,6 @@ def _add_publish_flags(cmd_name: str, cmd: argparse.ArgumentParser) -> None:
 
 
 def _add_store_flags(cmd_name: str, cmd: argparse.ArgumentParser) -> None:
-    if cmd_name == "reconcile":
-        cmd.add_argument("--store-uri", default=None, help="Destination store URI")
-        cmd.add_argument("--webhook-url", default="", help="Consumer webhook URL override")
     if cmd_name == "recover":
         cmd.add_argument(
             "--probe",

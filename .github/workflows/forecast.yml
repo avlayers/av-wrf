@@ -55,7 +55,7 @@ permissions:
 # One queue per product: a long solve must not hold another product's cycle,
 # and GitHub keeps only the newest pending run in a group.
 concurrency:
-  group: forecast-${{ inputs.product_id || 'schedule' }}
+  group: forecast-${{ inputs.product_id }}
   cancel-in-progress: false
 
 jobs:
@@ -86,17 +86,14 @@ jobs:
       - run: uv sync --locked
       - id: select
         env:
-          MODE: ${{ github.event_name == 'workflow_dispatch' && 'dispatch' || 'schedule' }}
-          CRON: ${{ github.event.schedule }}
-          PRODUCT: ${{ github.event_name == 'workflow_dispatch' && inputs.product_id || '' }}
-          CYCLE: ${{ github.event_name == 'workflow_dispatch' && inputs.cycle || '' }}
-          ATTEMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.attempt || 'att-01' }}
+          PRODUCT: ${{ inputs.product_id }}
+          CYCLE: ${{ inputs.cycle }}
+          ATTEMPT: ${{ inputs.attempt }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           runs=$(uv run python -m scripts.forecast_select select \
-            --mode "$MODE" --run-id "$RUN_ID" --cron "$CRON" \
-            --product "$PRODUCT" --cycle "$CYCLE" --attempt "$ATTEMPT")
+            --run-id "$RUN_ID" --product "$PRODUCT" --cycle "$CYCLE" --attempt "$ATTEMPT")
           image=$(uv run python -c 'import json,sys; print(json.loads(sys.argv[1])[0]["image_name"])' "$runs")
           {
             echo "runs<<EOF"
@@ -331,11 +328,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && needs.prepare.result == 'success'
       && needs.gate.outputs.count != '0'
-    # A schedule run and a dispatch of one cycle sit in different workflow groups.
-    # The later one waits here, restores the first solve's wrfout cache, and skips the solver.
-    concurrency:
-      group: forecast-solve-${{ matrix.run.product_id }}-${{ matrix.run.cycle_partition }}
-      cancel-in-progress: false
     runs-on: ${{ matrix.run.skip == '1' && 'ubuntu-latest' || matrix.run.solver_label }}
     timeout-minutes: ${{ matrix.run.timeout_minutes }}
     defaults:
@@ -533,8 +525,8 @@ jobs:
     env:
       PRODUCT: ${{ matrix.run.product_id }}
       CYCLE: ${{ matrix.run.cycle_iso }}
-      ATTEMPT: ${{ github.event_name == 'workflow_dispatch' && matrix.run.attempt || '' }}
-      CONSUMER_ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || '' }}
+      ATTEMPT: ${{ matrix.run.attempt }}
+      CONSUMER_ENVIRONMENT: ${{ inputs.environment }}
       AV_WRF_STORE_URI: ${{ secrets.AV_WRF_STORE_URI }}
       AV_WRF_S3_ENDPOINT: ${{ secrets.AV_WRF_S3_ENDPOINT || vars.AV_WRF_S3_ENDPOINT }}
       AWS_REGION: ${{ vars.AWS_REGION }}

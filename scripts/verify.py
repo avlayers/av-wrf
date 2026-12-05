@@ -16,6 +16,9 @@ REQUIRED_EXTERNAL_TOOLS: tuple[str, ...] = (
     "mypy",
     "pytest",
 )
+# Diffing against git's empty tree checks every tracked file, so the gate also bites in a
+# clean CI checkout, where a plain `git diff --check` has nothing to compare.
+_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 def _run_step(label: str, cmd: list[str]) -> None:
@@ -46,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     _run_step("mypy-strict", ["mypy"])
     _run_step("pytest", ["pytest"])
     if shutil.which("git") and (ROOT / ".git").exists():
-        _run_step("git-whitespace-check", ["git", "diff", "--check"])
+        _run_step("git-whitespace-check", ["git", "diff", "--check", _EMPTY_TREE])
     print("verify: ALL GATES PASSED")
     return 0
 

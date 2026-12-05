@@ -16,11 +16,9 @@ class RuntimeEnv:
     stage_store_uri: str
     mpi_ranks: int
     mpi_launcher: tuple[str, ...]
-    webhook_url: str
     build_manifest_path: str
     oci_digest: str
     solver_prefix: str
-    webhook_token: str = field(default="", repr=False)
     dispatch_token: str = field(default="", repr=False)
     native_timeout_s: int | None = None
     s3: S3Config | None = None
@@ -43,7 +41,6 @@ def load_runtime_env(environ: Mapping[str, str] | None = None) -> RuntimeEnv:
         raise ValueError("AV_WRF_MPI_LAUNCHER must include the launcher and rank flag")
     store_uri = env.get("AV_WRF_STORE_URI", "").strip()
     stage_uri = env.get("AV_WRF_STAGE_STORE_URI", "").strip() or store_uri
-    webhook_url = env.get("AV_WRF_WEBHOOK_URL", "").strip()
     manifest_path = env.get("AV_WRF_BUILD_MANIFEST", "/opt/av-wrf/build-manifest.json").strip()
     oci_digest = env.get("AV_WRF_OCI_DIGEST", "").strip()
     solver_prefix = env.get("AV_WRF_SOLVER_PREFIX", "/opt/av-wrf").strip() or "/opt/av-wrf"
@@ -63,11 +60,9 @@ def load_runtime_env(environ: Mapping[str, str] | None = None) -> RuntimeEnv:
         stage_store_uri=stage_uri,
         mpi_ranks=ranks,
         mpi_launcher=launcher,
-        webhook_url=webhook_url,
         build_manifest_path=manifest_path,
         oci_digest=oci_digest,
         solver_prefix=solver_prefix,
-        webhook_token=env.get("AV_WRF_WEBHOOK_TOKEN", "").strip(),
         dispatch_token=env.get("AV_WRF_DISPATCH_TOKEN", "").strip(),
         native_timeout_s=native_timeout_s,
         s3=s3,

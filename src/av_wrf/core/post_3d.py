@@ -200,9 +200,7 @@ def _validate_and_groom_3d_pressure(
     if not np.all(p_pa[1:] < p_pa[:-1]):
         raise ValueError("Non-monotonic 3D column pressure (pressure must decrease with height)")
     # PSFC is hydrostatic; P + PB can exceed it in strong mountain flow. Publish P_HYD.
-    published = p_pa
-    if raw.p_hyd_pa is not None:
-        published = _mass_view(raw.p_hyd_pa, trim, shape).astype(np.float64)
+    published = _mass_view(raw.p_hyd_pa, trim, shape).astype(np.float64)
     if not (np.all(published[-1] > 0.0) and np.all(published[1:] < published[:-1])):
         raise ValueError("Hydrostatic 3D column pressure must be positive and decrease with height")
     p_buf = groom_f32_buf(published[:k_exp], 17)

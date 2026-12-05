@@ -96,8 +96,7 @@ class TestForecastSelect(unittest.TestCase):
         self.targets = load_targets(_OPS)
         self.target = self.targets[0]
         self.bundle = load_bundle(ROOT / "config", self.target.product_id)
-        self.cron = self.target.schedule_cron_utc
-        self.trigger = _trigger(self.cron)
+        self.trigger = _trigger(self.target.schedule_cron_utc)
 
     def test_timeout_is_one_and_a_half_estimate(self) -> None:
         self.assertEqual(timeout_minutes(5), 8)
@@ -107,17 +106,11 @@ class TestForecastSelect(unittest.TestCase):
         with self.assertRaises(ValueError):
             native_timeout_s(15)
 
-    def test_schedule_snap_lateness_and_explicit_cycle(self) -> None:
-        on_time = self._select("schedule", self.trigger, cron=self.cron)
-        origin = parse_iso_utc(on_time.cycle_iso)
+    def test_dispatch_snap_and_explicit_cycle(self) -> None:
+        snapped = self._select(self.trigger)
+        origin = parse_iso_utc(snapped.cycle_iso)
         self.assertEqual(origin.hour, self.bundle.product.publish_origin_hour_utc)
-        self.assertTrue(on_time.cycle_partition.endswith(f"/{origin.hour:02d}"))
-        late_ok = self.trigger + timedelta(hours=3)
-        self.assertEqual(
-            self._select("schedule", late_ok, cron=self.cron).cycle_iso, on_time.cycle_iso
-        )
-        with self.assertRaises(ValueError):
-            self._select("schedule", late_ok + timedelta(minutes=1), cron=self.cron)
+        self.assertTrue(snapped.cycle_partition.endswith(f"/{origin.hour:02d}"))
         explicit_at = self.trigger + timedelta(hours=5)
         age_h = (explicit_at - origin).total_seconds() / 3600
         self.assertLess(age_h, self.bundle.product.max_cycle_age_hours)
@@ -125,59 +118,26 @@ class TestForecastSelect(unittest.TestCase):
             is_cycle_live_fresh(
                 self.bundle.product,
                 self.bundle.output,
-                on_time.cycle_iso,
+                snapped.cycle_iso,
                 format_iso_utc(explicit_at),
             )
         )
-        explicit = self._select(
-            "dispatch",
-            explicit_at,
-            product_id=self.target.product_id,
-            cycle=on_time.cycle_iso,
-        )
-        self.assertEqual(explicit.cycle_iso, on_time.cycle_iso)
-        on_demand = self._select("dispatch", explicit_at, product_id=self.target.product_id)
-        self.assertEqual(on_demand.cycle_iso, on_time.cycle_iso)
-
-    def test_each_operation_owns_its_schedule(self) -> None:
-        other = "0 0 * * *"
-        self.assertNotEqual(other, self.cron)
-        text = _OPS.read_text(encoding="utf-8").replace(self.cron, other, 1)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "forecasts.yaml"
-            path.write_text(text, encoding="utf-8")
-            with self.assertRaises(ValueError):
-                select_runs(
-                    ROOT / "config",
-                    path,
-                    mode="schedule",
-                    now=self.trigger,
-                    run_id="run-1",
-                    cron=self.cron,
-                )
-            with self.assertRaisesRegex(ValueError, "must equal the product schedule"):
-                select_runs(
-                    ROOT / "config",
-                    path,
-                    mode="schedule",
-                    now=_trigger(other),
-                    run_id="run-1",
-                    cron=other,
-                )
+        explicit = self._select(explicit_at, cycle=snapped.cycle_iso)
+        self.assertEqual(explicit.cycle_iso, snapped.cycle_iso)
+        self.assertEqual(self._select(explicit_at).cycle_iso, snapped.cycle_iso)
 
     def test_unknown_dispatch_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
             select_runs(
                 ROOT / "config",
                 _OPS,
-                mode="dispatch",
+                product_id="not-a-configured-product",
                 now=self.trigger,
                 run_id="run-1",
-                product_id="not-a-configured-product",
             )
 
     def test_solver_label_uses_the_run_spot_flag(self) -> None:
-        job = self._select("schedule", self.trigger, cron=self.cron)
+        job = self._select(self.trigger)
         self.assertIn("runs-on=run-1/", job.solver_label)
         self.assertIn(f"spot={'true' if self.target.spot else 'false'}", job.solver_label)
         self.assertIn("image=ubuntu24-full-arm64", job.solver_label)
@@ -221,7 +181,7 @@ class TestForecastSelect(unittest.TestCase):
         )
         self.assertIn("workflows/images.yml", mirror)
         self.assertIn('"${api}/dispatches"', mirror)
-        self.assertIn("group: forecast-${{ inputs.product_id || 'schedule' }}", text)
+        self.assertIn("group: forecast-${{ inputs.product_id }}", text)
         self.assertLess(text.index("runs-on/action@"), text.index("actions/cache"))
         self.assertIn("extras=s3-cache+ecr-cache", text)
         publish = text.split("\n  publish:", 1)[1].split("\n  dispatch:", 1)[0]
@@ -243,7 +203,7 @@ class TestForecastSelect(unittest.TestCase):
         self.assertIn("docker push", images)
 
     def test_pending_filters_a_durable_receipt(self) -> None:
-        job = self._select("schedule", self.trigger, cron=self.cron)
+        job = self._select(self.trigger)
         run: dict[str, object] = {
             "product_id": job.product_id,
             "cycle_iso": job.cycle_iso,
@@ -261,7 +221,7 @@ class TestForecastSelect(unittest.TestCase):
                 drop_published(ROOT / "config", root.as_uri(), [run])
 
     def test_dispatch_envelope_uses_the_allowlist(self) -> None:
-        job = self._select("schedule", self.trigger, cron=self.cron)
+        job = self._select(self.trigger)
         target = next(item for item in self.targets if item.product_id == job.product_id)
         self.assertEqual(job.consumer_repository, target.consumer_repository)
         owner, name = repository_parts(target.consumer_repository)
@@ -308,7 +268,7 @@ class TestForecastSelect(unittest.TestCase):
         self.assertNotIn("token-value", str(caught.exception))
 
     def test_missing_receipt_does_not_post(self) -> None:
-        job = self._select("schedule", self.trigger, cron=self.cron)
+        job = self._select(self.trigger)
 
         def handler(request: httpx.Request) -> httpx.Response:
             raise AssertionError(str(request.url))
@@ -326,23 +286,13 @@ class TestForecastSelect(unittest.TestCase):
                 client=client,
             )
 
-    def _select(
-        self,
-        mode: str,
-        now: datetime,
-        *,
-        cron: str = "",
-        product_id: str = "",
-        cycle: str = "",
-    ) -> ForecastJob:
+    def _select(self, now: datetime, *, cycle: str = "") -> ForecastJob:
         jobs = select_runs(
             ROOT / "config",
             _OPS,
-            mode=mode,
+            product_id=self.target.product_id,
             now=now,
             run_id="run-1",
-            cron=cron,
-            product_id=product_id,
             cycle=cycle,
         )
         self.assertEqual(len(jobs), 1)

@@ -96,6 +96,7 @@ def _synthetic_step(
         u_stag_mps=CompStagX3D(Slab3DF32.from_values(nz, ny, nx + 1, u_buf)),
         v_stag_mps=CompStagY3D(Slab3DF32.from_values(nz, ny + 1, nx, v_buf)),
         w_stag_mps=CompStagZ3D(Slab3DF32.from_values(nz + 1, ny, nx, w_vals)),
+        p_hyd_pa=CompMass3D(Slab3DF32.from_values(nz, ny, nx, pb_vals)),
         dt_s=15,
     )
 
@@ -164,7 +165,9 @@ class TestPostFrame(unittest.TestCase):
         with self.assertRaises(ValueError):
             post_frame(
                 base0,
-                dataclasses.replace(f001, pb_pa=CompMass3D(Slab3DF32.from_values(4, 4, 5, inv_p))),
+                dataclasses.replace(
+                    f001, p_hyd_pa=CompMass3D(Slab3DF32.from_values(4, 4, 5, inv_p))
+                ),
                 dom,
                 sci,
             )

@@ -1,4 +1,4 @@
-"""Select unattended forecast runs for a schedule trigger or a dispatch."""
+"""Select the forecast run a dispatch launches."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
 from av_wrf.cli.env import load_runtime_env
-from av_wrf.contracts import format_iso_utc, parse_iso_utc
+from av_wrf.contracts import parse_iso_utc
 from av_wrf.core import parse_cycle_arg
-from av_wrf.runner import LoadedBundle, load_bundle, load_ready_receipt, open_store
+from av_wrf.runner import load_bundle, load_ready_receipt, open_store
 from scripts.forecast_job import (
     GEOG_CACHE_KEY,
     ForecastJob,
@@ -25,9 +25,8 @@ from scripts.forecast_job import (
     verify_manifest,
     write_manifest,
 )
-from scripts.latest_cycle import _cron_offset_minutes, latest_cycle, validate_cycle
+from scripts.latest_cycle import latest_cycle, validate_cycle
 
-MAX_SCHEDULE_LATENESS = timedelta(hours=3)
 _OPS = Path("config/operations/forecasts.yaml")
 
 
@@ -35,19 +34,17 @@ def select_runs(
     config_dir: Path,
     ops_path: Path,
     *,
-    mode: str,
+    product_id: str,
     now: datetime,
     run_id: str,
-    cron: str = "",
-    product_id: str = "",
     cycle: str = "",
     attempt: str = "att-01",
 ) -> tuple[ForecastJob, ...]:
-    """Return the runs a schedule trigger or a dispatch should launch."""
+    """Return the runs a dispatch of one product should launch."""
     if not run_id.strip():
         raise ValueError("run_id is required")
     moment = _aware(now)
-    chosen = _choose_targets(load_targets(ops_path), mode=mode, cron=cron, product_id=product_id)
+    chosen = _choose_targets(load_targets(ops_path), product_id)
     jobs = tuple(
         _job(
             config_dir,
@@ -56,7 +53,6 @@ def select_runs(
             run_id=run_id.strip(),
             cycle=cycle.strip(),
             attempt=_attempt(attempt),
-            enforce_lateness=mode == "schedule",
         )
         for target in chosen
     )
@@ -98,15 +94,9 @@ def _job(
     run_id: str,
     cycle: str,
     attempt: str,
-    enforce_lateness: bool,
 ) -> ForecastJob:
     origin, partition = _resolved_origin(
-        config_dir,
-        target.product_id,
-        now,
-        cycle=cycle,
-        cron=target.schedule_cron_utc,
-        enforce_lateness=enforce_lateness,
+        config_dir, target.product_id, now, cycle=cycle, cron=target.schedule_cron_utc
     )
     budget = timeout_minutes(target.estimate_minutes)
     token = partition.replace("/", "_")
@@ -134,13 +124,7 @@ def _job(
 
 
 def _resolved_origin(
-    config_dir: Path,
-    product_id: str,
-    now: datetime,
-    *,
-    cycle: str,
-    cron: str,
-    enforce_lateness: bool,
+    config_dir: Path, product_id: str, now: datetime, *, cycle: str, cron: str
 ) -> tuple[str, str]:
     bundle = load_bundle(config_dir, product_id)
     if cron != bundle.product.schedule_cron_utc:
@@ -153,42 +137,13 @@ def _resolved_origin(
         if cycle
         else latest_cycle(config_dir, product_id, now, cron=cron)
     )
-    _reject_late(bundle, origin, now, cron=cron, enforce=enforce_lateness and not cycle)
     _iso, partition = parse_cycle_arg(origin, bundle.product)
     return origin, partition
 
 
-def _reject_late(
-    bundle: LoadedBundle, origin: str, now: datetime, *, cron: str, enforce: bool
-) -> None:
-    nominal = _nominal_cron(bundle, origin, cron)
-    if enforce and now - nominal > MAX_SCHEDULE_LATENESS:
-        raise ValueError(
-            f"Schedule is more than 3h after {format_iso_utc(nominal)}; refusing before download"
-        )
-
-
-def _nominal_cron(bundle: LoadedBundle, origin_iso: str, cron: str) -> datetime:
-    product = bundle.product
-    gap = (product.publish_origin_hour_utc - product.forcing_cycle_hour_utc) % 24
-    forcing = parse_iso_utc(origin_iso) - timedelta(hours=gap)
-    minutes = _cron_offset_minutes(cron, product.forcing_cycle_hour_utc)
-    if not isinstance(minutes, int):
-        raise ValueError("Cron offset must be a whole number of minutes")
-    return forcing + timedelta(minutes=minutes)
-
-
 def _choose_targets(
-    targets: tuple[ForecastTarget, ...],
-    *,
-    mode: str,
-    cron: str,
-    product_id: str,
+    targets: tuple[ForecastTarget, ...], product_id: str
 ) -> tuple[ForecastTarget, ...]:
-    if mode == "schedule":
-        return _matching_cron(targets, cron)
-    if mode != "dispatch":
-        raise ValueError(f"Unknown selection mode {mode!r}")
     wanted = product_id.strip()
     if not wanted:
         raise ValueError("Dispatch requires a product id from the operations file")
@@ -196,18 +151,6 @@ def _choose_targets(
     if not matched:
         raise ValueError(f"Product {wanted!r} is not an enabled forecast run")
     return matched
-
-
-def _matching_cron(targets: tuple[ForecastTarget, ...], cron: str) -> tuple[ForecastTarget, ...]:
-    needle = cron.strip()
-    if not needle:
-        raise ValueError("A schedule event needs the triggering cron")
-    chosen = tuple(
-        target for target in targets if target.scheduled and target.schedule_cron_utc == needle
-    )
-    if not chosen:
-        raise ValueError(f"No enabled run uses schedule {needle!r}")
-    return chosen
 
 
 def _attempt(raw: str) -> str:
@@ -251,11 +194,9 @@ def _as_map(value: object) -> dict[str, object]:
 def _add_select(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--config-dir", type=Path, default=Path("config"))
     parser.add_argument("--ops", type=Path, default=_OPS)
-    parser.add_argument("--mode", choices=("schedule", "dispatch"), required=True)
     parser.add_argument("--now", default="")
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--cron", default="")
-    parser.add_argument("--product", default="")
+    parser.add_argument("--product", required=True)
     parser.add_argument("--cycle", default="")
     parser.add_argument("--attempt", default="att-01")
 
@@ -265,11 +206,9 @@ def _command_select(args: argparse.Namespace) -> int:
     jobs = select_runs(
         args.config_dir,
         args.ops,
-        mode=str(args.mode),
+        product_id=str(args.product),
         now=moment,
         run_id=str(args.run_id),
-        cron=str(args.cron),
-        product_id=str(args.product),
         cycle=str(args.cycle),
         attempt=str(args.attempt),
     )
