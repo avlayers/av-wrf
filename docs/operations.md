@@ -61,9 +61,8 @@ The consumer event is `repository_dispatch` type `upstream-cycle-ready` with
 event on the repository named in the allowlist. It needs contents write on
 that repository. The workflow `GITHUB_TOKEN` cannot. Once GitHub has accepted
 an attempt for an environment, a later run for that environment reports
-`already_dispatched`. Re-run the consumer
-workflow to repeat its work. The consumer applies its own freshness window
-after the event arrives. A slow solve can still publish a cycle the consumer
+`already_dispatched`. Re-run the consumer workflow to repeat its work. The
+consumer applies its own freshness window after the event arrives. A slow solve can still publish a cycle the consumer
 then rejects.
 
 | Name | Purpose |

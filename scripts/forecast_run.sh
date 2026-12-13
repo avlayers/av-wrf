@@ -105,7 +105,9 @@ fetch_geog_archive() {
   if [[ -s "$path" ]] && echo "$sha  $path" | sha256sum -c --status -; then
     return
   fi
-  [[ -e "$path" ]] && echo "Cached $(basename "$path") fails its pin; downloading" >&2
+  # The cache key is immutable: a restored archive that fails needs a new GEOG_CACHE_KEY.
+  [[ -e "$path" ]] && echo "::warning::Cached $(basename "$path") fails its pin;" \
+    "downloading. Bump GEOG_CACHE_KEY in scripts/forecast_job.py." >&2
   rm -f "$path"
   curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "$path.part" "$url"
   echo "$sha  $path.part" | sha256sum -c -

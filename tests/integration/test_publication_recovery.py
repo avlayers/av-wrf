@@ -29,6 +29,7 @@ from av_wrf.runner import (
     advance_committed_latest,
     json_bytes,
     load_bundle,
+    load_run_lock,
     plan_product_cycle,
     publish_cycle_receipt,
     published_cycle_prefix,
@@ -227,6 +228,30 @@ def test_gate_restores_a_pointer_lost_after_ready(tmp_path: Path) -> None:
     assert advance_committed_latest(store, bundle, receipt, now_utc_iso=now) == "current"
 
 
+def test_gate_repairs_a_lagging_pointer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cfg, bundle, store, _, receipt = _published_fixture(tmp_path)
+    before = store.get_bytes(_latest_key(receipt))
+    store.delete_prefix(_latest_key(receipt))
+
+    def at_publish_time(
+        store_: LocalFileStore, bundle_: LoadedBundle, receipt_: ReadyReceipt
+    ) -> str:
+        now = "2026-11-12T00:30:00Z"
+        return advance_committed_latest(store_, bundle_, receipt_, now_utc_iso=now)
+
+    with patch("scripts.forecast_select.advance_committed_latest", side_effect=at_publish_time):
+        assert cycle_published(
+            cfg,
+            bundle.product.product_id,
+            receipt.publish_origin_utc,
+            (tmp_path / "store").as_uri(),
+        )
+    assert store.get_bytes(_latest_key(receipt)) == before
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert "latest advanced" in out.err
+
+
 def test_gate_pointer_fault_still_drops_the_cycle(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -246,7 +271,10 @@ def test_gate_pointer_fault_still_drops_the_cycle(
 def test_diagnostics_name_the_post_tree_of_a_replayed_solve(tmp_path: Path) -> None:
     post_tree = "d" * 64
     with patch("av_wrf.runner.post.producer_sha256", return_value=post_tree):
-        _, _, store, part, receipt = _published_fixture(tmp_path)
+        _, bundle, store, part, receipt = _published_fixture(tmp_path)
+    # The lock keeps the solve-time tree; the diagnostics name the tree that ran post.
+    lock = load_run_lock(store, bundle.product.product_id, part, receipt.attempt_id, bundle=bundle)
+    assert lock.producer_sha256 not in (None, post_tree)
     raw = store.get_bytes(f"{published_cycle_prefix(receipt.model_id, part)}/_diagnostics.json")
     assert raw is not None
     stored = DiagnosticsReceipt.from_doc(json.loads(raw))

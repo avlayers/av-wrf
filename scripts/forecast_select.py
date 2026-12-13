@@ -76,6 +76,7 @@ def cycle_published(config_dir: Path, product_id: str, cycle_iso: str, store_uri
         outcome: str = advance_committed_latest(store, bundle, receipt)
     except Exception as exc:
         outcome = f"not repaired ({exc})"
+        print(f"::warning::{product_id} {partition} latest.json {outcome}", file=sys.stderr)
     print(f"forecast_select: {product_id} {partition} latest {outcome}", file=sys.stderr)
     return True
 
