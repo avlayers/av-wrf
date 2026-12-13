@@ -44,4 +44,17 @@ def recover_committed_cycle(
     return receipt, latest
 
 
-__all__ = ["recover_committed_cycle"]
+def advance_committed_latest(
+    store: ObjectStore,
+    bundle: LoadedBundle,
+    receipt: ReadyReceipt,
+    *,
+    now_utc_iso: str | None = None,
+) -> _LatestOutcome:
+    """Advance latest to a committed receipt without re-reading its payload."""
+    # Publish PUTs _ready.json after every payload object, so the receipt implies a full
+    # cycle. The CAS is monotonic and live-window bound, so a racing publish wins.
+    return _advance_latest_pointer_with_retry(store, receipt, bundle, now_utc_iso)
+
+
+__all__ = ["advance_committed_latest", "recover_committed_cycle"]

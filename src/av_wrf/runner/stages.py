@@ -114,7 +114,7 @@ def plan_product_cycle(
         mpi_ranks,
         build_manifest,
         geog_bundle_sha256 or "host-dev-unpinned",
-        _producer_sha256(),
+        producer_sha256(),
     )
     key = run_lock_key(lock.product_id, lock.cycle_partition, lock.attempt_id)
     try:
@@ -130,7 +130,8 @@ def plan_product_cycle(
     return key, lock
 
 
-def _producer_sha256() -> str:
+def producer_sha256() -> str:
+    """Return the SHA-256 of the installed av_wrf Python tree."""
     package = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256()
     for path in sorted(package.rglob("*.py")):
@@ -178,7 +179,7 @@ def verify_producer_sha256(
     replay_manifest: Path | None = None,
 ) -> None:
     """Verify the producer tree, or replay wrfout under the same solver build."""
-    if lock.producer_sha256 is None or lock.producer_sha256 == _producer_sha256():
+    if lock.producer_sha256 is None or lock.producer_sha256 == producer_sha256():
         return
     # Solve leaves this unset so a cache miss cannot integrate drifted namelists.
     path = replay_manifest
@@ -330,5 +331,6 @@ __all__ = [
     "load_run_lock",
     "plan_product_cycle",
     "prep_cycle_namelists",
+    "producer_sha256",
     "verify_producer_sha256",
 ]

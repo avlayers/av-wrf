@@ -23,7 +23,7 @@ from av_wrf.runner.mirrors import (
 )
 from av_wrf.runner.post import post_cycle_from_inputs
 from av_wrf.runner.publish import load_ready_receipt, publish_cycle_receipt
-from av_wrf.runner.recovery import recover_committed_cycle
+from av_wrf.runner.recovery import advance_committed_latest, recover_committed_cycle
 from av_wrf.runner.s3 import S3Config
 from av_wrf.runner.solver import (
     load_build_manifest,
@@ -63,6 +63,7 @@ __all__ = [
     "ObjectStore",
     "S3Config",
     "acquire_forcing",
+    "advance_committed_latest",
     "attempt_stage_prefix",
     "check_all_products",
     "check_product_config",

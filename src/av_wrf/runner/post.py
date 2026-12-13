@@ -45,7 +45,7 @@ from av_wrf.core import (
 )
 from av_wrf.runner.bundle import LoadedBundle, load_bundle
 from av_wrf.runner.solver import verify_solver_receipt
-from av_wrf.runner.stages import load_run_lock, verify_producer_sha256
+from av_wrf.runner.stages import load_run_lock, producer_sha256, verify_producer_sha256
 from av_wrf.runner.store import (
     ObjectStore,
     attempt_stage_prefix,
@@ -157,8 +157,10 @@ def _stream_staged_frames(
 def _same_diagnostics_physics(existing_raw: bytes, candidate_raw: bytes) -> bool:
     o = DiagnosticsReceipt.from_doc(json.loads(existing_raw.decode("utf-8"))).to_doc()
     n = DiagnosticsReceipt.from_doc(json.loads(candidate_raw.decode("utf-8"))).to_doc()
-    o.pop("stage_seconds", None)
-    n.pop("stage_seconds", None)
+    # First writer wins: a same-attempt re-post keeps the tree that wrote the stored shards.
+    for doc in (o, n):
+        doc.pop("stage_seconds", None)
+        doc.pop("post_producer_sha256", None)
     return o == n
 
 
@@ -183,6 +185,7 @@ def _stage_diagnostics_and_manifest(
         round(sh_m, 4),
         round(lh_m, 4),
         round(pr_tot, 4),
+        producer_sha256(),
     )
     diag_sha = put_idempotent(
         store,

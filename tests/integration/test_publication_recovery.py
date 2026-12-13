@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from scripts.forecast_select import cycle_published
 
 from av_wrf.codecs import build_synthetic_wrf_baseline, build_synthetic_wrf_step
 from av_wrf.contracts import (
     BuildManifest,
     CompMass2D,
+    DiagnosticsReceipt,
     RawWrfStepInput,
     ReadyReceipt,
     Slab2DF32,
@@ -22,6 +26,7 @@ from av_wrf.core import resolve_cycle_window
 from av_wrf.runner import (
     LoadedBundle,
     LocalFileStore,
+    advance_committed_latest,
     json_bytes,
     load_bundle,
     plan_product_cycle,
@@ -31,7 +36,7 @@ from av_wrf.runner import (
     recover_committed_cycle,
     solver_receipt_key,
 )
-from av_wrf.runner.post import _stage_cycle
+from av_wrf.runner.post import _same_diagnostics_physics, _stage_cycle
 from tests.integration import stage_sparse_config
 
 CONFIG = Path(__file__).resolve().parents[2] / "config"
@@ -210,3 +215,42 @@ def test_recover_valid_fixture_returns_current(tmp_path: Path) -> None:
     assert recovered.attempt_id == receipt.attempt_id
     assert latest == "current"
     assert store.get_bytes(_latest_key(receipt)) == before
+
+
+def test_gate_restores_a_pointer_lost_after_ready(tmp_path: Path) -> None:
+    _, bundle, store, _, receipt = _published_fixture(tmp_path)
+    before = store.get_bytes(_latest_key(receipt))
+    store.delete_prefix(_latest_key(receipt))
+    now = "2026-11-12T00:30:00Z"
+    assert advance_committed_latest(store, bundle, receipt, now_utc_iso=now) == "advanced"
+    assert store.get_bytes(_latest_key(receipt)) == before
+    assert advance_committed_latest(store, bundle, receipt, now_utc_iso=now) == "current"
+
+
+def test_gate_pointer_fault_still_drops_the_cycle(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg, bundle, _, _, receipt = _published_fixture(tmp_path)
+    uri = (tmp_path / "store").as_uri()
+    origin = receipt.publish_origin_utc
+    product = bundle.product.product_id
+    with patch("scripts.forecast_select.advance_committed_latest", side_effect=RuntimeError("cas")):
+        assert cycle_published(cfg, product, origin, uri)
+    assert cycle_published(cfg, product, origin, uri)
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert "latest not repaired (cas)" in out.err
+    assert "latest outside_live_window" in out.err
+
+
+def test_diagnostics_name_the_post_tree_of_a_replayed_solve(tmp_path: Path) -> None:
+    post_tree = "d" * 64
+    with patch("av_wrf.runner.post.producer_sha256", return_value=post_tree):
+        _, _, store, part, receipt = _published_fixture(tmp_path)
+    raw = store.get_bytes(f"{published_cycle_prefix(receipt.model_id, part)}/_diagnostics.json")
+    assert raw is not None
+    stored = DiagnosticsReceipt.from_doc(json.loads(raw))
+    assert stored.post_producer_sha256 == post_tree
+    legacy = dataclasses.replace(stored, post_producer_sha256=None)
+    assert "post_producer_sha256" not in legacy.to_doc()
+    assert _same_diagnostics_physics(json_bytes(legacy.to_doc()), raw)

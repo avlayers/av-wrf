@@ -98,18 +98,29 @@ require_image() {
   fi
 }
 
+# UCAR serves these at fixed URLs (last modified 2018-06-15 and 2014-04-17). A pin
+# keeps two cold caches on one terrain; a re-release fails here until the pin moves.
+fetch_geog_archive() {
+  local path="$1" url="$2" sha="$3"
+  if [[ -s "$path" ]] && echo "$sha  $path" | sha256sum -c --status -; then
+    return
+  fi
+  [[ -e "$path" ]] && echo "Cached $(basename "$path") fails its pin; downloading" >&2
+  rm -f "$path"
+  curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "$path.part" "$url"
+  echo "$sha  $path.part" | sha256sum -c -
+  mv "$path.part" "$path"
+}
+
 extract_geog() {
   mkdir -p "$archives" "$tiles"
   local high="$archives/geog_high_res_mandatory.tar.gz"
   local lake="$archives/lake_depth.tar.bz2"
-  local high_url="https://www2.mmm.ucar.edu/wrf/src/wps_files/geog_high_res_mandatory.tar.gz"
-  local lake_url="https://www2.mmm.ucar.edu/wrf/src/wps_files/lake_depth.tar.bz2"
-  if [[ ! -s "$high" || ! -s "$lake" ]]; then
-    curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "$high.part" "$high_url"
-    curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "$lake.part" "$lake_url"
-    mv "$high.part" "$high"
-    mv "$lake.part" "$lake"
-  fi
+  local files="https://www2.mmm.ucar.edu/wrf/src/wps_files"
+  fetch_geog_archive "$high" "$files/geog_high_res_mandatory.tar.gz" \
+    89b026b9db0a03c0c995e53b4a1d99663af1f6bda21b3b34c3c2c07386da5493
+  fetch_geog_archive "$lake" "$files/lake_depth.tar.bz2" \
+    7f016173f4999e67d9757bddb9e80f1b1f3794bfe820fd78b215eb599d59fd76
   rm -rf "$tiles"
   mkdir -p "$tiles"
   tar -xzf "$high" -C "$tiles" --strip-components=1

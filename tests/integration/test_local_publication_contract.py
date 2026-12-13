@@ -10,6 +10,7 @@ from threading import Event
 from unittest.mock import patch
 
 import pytest
+from scripts.forecast_dispatch import dispatch_destination
 
 from av_wrf.contracts import BuildManifest, ReadyReceipt, RunLock, SolverReceipt
 from av_wrf.runner import (
@@ -319,3 +320,18 @@ def test_dispatch_adopts_lost_write_responses(tmp_path: Path, receipt: ReadyRece
     with patch.object(store, "compare_and_swap", side_effect=lose_response):
         assert reconcile_dispatch(store, receipt, lambda _: 204)
         assert not reconcile_dispatch(store, receipt, lambda _: pytest.fail("Already delivered"))
+
+
+def test_each_environment_gets_its_own_delivery(tmp_path: Path, receipt: ReadyReceipt) -> None:
+    store = LocalFileStore(tmp_path)
+    staging = dispatch_destination("owner/consumer", "staging")
+    production = dispatch_destination("owner/consumer", "production")
+    # Production keeps the key stored before environments were separated.
+    assert production == "github:owner/consumer"
+    assert reconcile_dispatch(store, receipt, lambda _: 204, destination_id=staging)
+    assert reconcile_dispatch(store, receipt, lambda _: 204, destination_id=production)
+    for destination in (staging, production):
+        repeat = reconcile_dispatch(
+            store, receipt, lambda _: pytest.fail("Already delivered"), destination_id=destination
+        )
+        assert not repeat

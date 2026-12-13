@@ -48,7 +48,7 @@ def _plan(tmp_path: Path) -> tuple[partial[tuple[str, RunLock]], RunLock]:
 def test_plan_reuses_the_stored_lock_when_only_the_image_changes(tmp_path: Path) -> None:
     plan, lock = _plan(tmp_path)
     bundle = bundle_for_recipe(CONFIG, GFS)
-    with patch("av_wrf.runner.stages._producer_sha256", return_value="f" * 64):
+    with patch("av_wrf.runner.stages.producer_sha256", return_value="f" * 64):
         replay_key, replay_lock = plan(build_manifest=_build("2"))
         with pytest.raises(FileExistsError, match="solved-output identity differs"):
             plan(build_manifest=replace(_build("2"), wrf_git_sha="e" * 40))
@@ -75,7 +75,7 @@ def test_post_replays_wrfout_when_the_installed_solver_matches(tmp_path: Path) -
     )
     drifted = "0" * 64
     with (
-        patch("av_wrf.runner.stages._producer_sha256", return_value=drifted),
+        patch("av_wrf.runner.stages.producer_sha256", return_value=drifted),
         patch("av_wrf.runner.stages._SOLVER_MANIFEST", manifest),
     ):
         verify_producer_sha256(lock, allow_solved_replay=True)
@@ -84,7 +84,7 @@ def test_post_replays_wrfout_when_the_installed_solver_matches(tmp_path: Path) -
     other = tmp_path / "other.json"
     other.write_text(manifest.read_text(encoding="utf-8").replace(_WRF, "e" * 40), encoding="utf-8")
     with (
-        patch("av_wrf.runner.stages._producer_sha256", return_value=drifted),
+        patch("av_wrf.runner.stages.producer_sha256", return_value=drifted),
         pytest.raises(ValueError, match="Producer code SHA-256 drifted"),
     ):
         verify_producer_sha256(lock, allow_solved_replay=True, replay_manifest=other)
