@@ -13,7 +13,7 @@ from typing import cast
 from av_wrf.cli.env import load_runtime_env
 from av_wrf.contracts import parse_iso_utc
 from av_wrf.core import parse_cycle_arg
-from av_wrf.runner import load_bundle, load_ready_receipt, open_store
+from av_wrf.runner import advance_committed_latest, load_bundle, load_ready_receipt, open_store
 from scripts.forecast_job import (
     GEOG_CACHE_KEY,
     ForecastJob,
@@ -67,9 +67,17 @@ def cycle_published(config_dir: Path, product_id: str, cycle_iso: str, store_uri
     _origin, partition = parse_cycle_arg(cycle_iso, bundle.product)
     store = open_store(store_uri, s3=load_runtime_env().s3)
     try:
-        load_ready_receipt(store, bundle.product.model_id, partition)
+        receipt = load_ready_receipt(store, bundle.product.model_id, partition)
     except FileNotFoundError:
         return False
+    # A publish that died between _ready.json and latest.json leaves the pointer behind.
+    # Repair it here; a pointer fault must not block the explicit-cycle dispatch.
+    try:
+        outcome: str = advance_committed_latest(store, bundle, receipt)
+    except Exception as exc:
+        outcome = f"not repaired ({exc})"
+        print(f"::warning::{product_id} {partition} latest.json {outcome}", file=sys.stderr)
+    print(f"forecast_select: {product_id} {partition} latest {outcome}", file=sys.stderr)
     return True
 
 

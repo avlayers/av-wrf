@@ -176,7 +176,7 @@ class TestZarrV3RoundTrip(unittest.TestCase):
                 )
 
             with (
-                patch("av_wrf.runner.stages._producer_sha256", return_value="0" * 64),
+                patch("av_wrf.runner.stages.producer_sha256", return_value="0" * 64),
                 self.assertRaisesRegex(ValueError, "Producer code SHA-256 drifted"),
             ):
                 publish()

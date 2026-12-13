@@ -72,6 +72,14 @@ def post_repository_dispatch(
     return response.status_code
 
 
+def dispatch_destination(repository: str, environment: str) -> str:
+    """Return the delivery key for one consumer repository and environment."""
+    # Production keeps the original key so delivered cycles stay deduplicated.
+    # Any other environment reads its own bucket and needs its own delivery.
+    base = f"github:{repository}"
+    return base if environment == "production" else f"{base}#{environment}"
+
+
 def dispatch_published(
     config_dir: Path,
     ops_path: Path,
@@ -103,7 +111,7 @@ def dispatch_published(
     chosen = environment.strip() or target.consumer_environment
     envelope = dispatch_envelope(chosen, target.consumer_model, origin)
     repository = target.consumer_repository
-    destination = f"github:{repository}"
+    destination = dispatch_destination(repository, chosen)
     if not token.strip():
         raise ValueError("AV_WRF_DISPATCH_TOKEN is required")
 

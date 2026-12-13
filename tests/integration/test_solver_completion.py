@@ -68,7 +68,7 @@ class TestSolverCompletion(TestCase):
                 partial(post_cycle_from_inputs, wrfout_dir=root / "missing"),
             )
             with (
-                patch("av_wrf.runner.stages._producer_sha256", return_value="0" * 64),
+                patch("av_wrf.runner.stages.producer_sha256", return_value="0" * 64),
                 patch("av_wrf.runner.solver_exec._verify_runtime_build_manifest"),
             ):
                 for stage in stages:

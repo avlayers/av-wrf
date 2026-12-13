@@ -281,9 +281,14 @@ class DiagnosticsReceipt:
     mean_sensible_flux_wm2: float
     mean_latent_flux_wm2: float
     total_precip_mm: float
+    # Python tree that wrote the fields. A replayed solve keeps its own hash in the RunLock.
+    post_producer_sha256: str | None = None
 
     def to_doc(self) -> dict[str, object]:
-        return dataclasses.asdict(self)
+        doc = dataclasses.asdict(self)
+        if self.post_producer_sha256 is None:
+            del doc["post_producer_sha256"]
+        return doc
 
     @classmethod
     def from_doc(cls, doc: Mapping[str, object]) -> DiagnosticsReceipt:
@@ -302,4 +307,5 @@ class DiagnosticsReceipt:
             req_float(doc, "mean_sensible_flux_wm2"),
             req_float(doc, "mean_latent_flux_wm2"),
             req_float(doc, "total_precip_mm"),
+            req_str(doc, "post_producer_sha256") if "post_producer_sha256" in doc else None,
         )
