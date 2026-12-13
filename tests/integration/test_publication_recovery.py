@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from av_wrf.contracts import (
     ReadyReceipt,
     Slab2DF32,
     SolverReceipt,
+    format_iso_utc,
     parse_iso_utc,
 )
 from av_wrf.core import resolve_cycle_window
@@ -231,7 +233,18 @@ def test_gate_restores_a_pointer_lost_after_ready(tmp_path: Path) -> None:
 def test_gate_repairs_a_lagging_pointer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     cfg, bundle, store, _, receipt = _published_fixture(tmp_path)
     before = store.get_bytes(_latest_key(receipt))
-    store.delete_prefix(_latest_key(receipt))
+    # The pointer still names the previous day's cycle.
+    key = _latest_key(receipt)
+    _, token = store.get_with_token(key)
+    prior_origin = parse_iso_utc(receipt.publish_origin_utc) - timedelta(days=1)
+    prior = prior_origin.strftime("%Y%m%d/%H")
+    stale = {
+        "model_id": receipt.model_id,
+        "cycle_partition": prior,
+        "publish_origin_utc": format_iso_utc(prior_origin),
+        "ready_key": f"{published_cycle_prefix(receipt.model_id, prior)}/_ready.json",
+    }
+    store.compare_and_swap(key, json_bytes(stale), token)
 
     def at_publish_time(
         store_: LocalFileStore, bundle_: LoadedBundle, receipt_: ReadyReceipt
