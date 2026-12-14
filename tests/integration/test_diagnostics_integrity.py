@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -13,7 +14,7 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 
-from av_wrf.contracts import ReadyReceipt
+from av_wrf.contracts import ReadyReceipt, format_iso_utc, parse_iso_utc
 from av_wrf.runner import (
     LoadedBundle,
     LocalFileStore,
@@ -220,3 +221,14 @@ def test_ready_rejects_malformed_explicit_diagnostics_digest(
 ) -> None:
     with pytest.raises(ValueError, match="diagnostics_sha256"):
         ReadyReceipt.from_doc({**receipt.to_doc(), "diagnostics_sha256": digest})
+
+
+def test_recovery_rejects_a_forcing_cycle_other_than_the_run_lock(
+    publication: _Publication,
+) -> None:
+    p = publication
+    shifted = parse_iso_utc(p.ready.publish_origin_utc) - timedelta(hours=7)
+    moved = replace(p.ready, forcing_cycle_utc=format_iso_utc(shifted))
+    _replace_object(p.backend, _published_key(moved, "_ready.json"), json_bytes(moved.to_doc()))
+    with pytest.raises(ValueError, match="forcing_cycle_utc does not match"):
+        p.recover()

@@ -418,7 +418,7 @@ jobs:
           handoff=missing
           if [[ -f "$SCRATCH/bundle/MANIFEST.txt" ]]; then
             handoff=$(awk '{ k = $2 ~ /^grib\// ? "grib" : match($2, /wrfout_d[0-9]+/) ? substr($2, RSTART, RLENGTH) : $2 ~ /\/met_em\./ ? "met_em" : "other"; b[k] += $1 }
-              END { for (k in b) printf "%s %.2f GB, ", k, b[k] / 1e9 }' "$SCRATCH/bundle/MANIFEST.txt")
+              END { for (k in b) printf "%s %.2f GB, ", k, b[k] / 1e9 }' "$SCRATCH/bundle/MANIFEST.txt") || handoff=unreadable
           fi
           {
             echo "### Solve measurement"

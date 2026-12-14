@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -43,6 +44,8 @@ def load_runtime_env(environ: Mapping[str, str] | None = None) -> RuntimeEnv:
     stage_uri = env.get("AV_WRF_STAGE_STORE_URI", "").strip() or store_uri
     manifest_path = env.get("AV_WRF_BUILD_MANIFEST", "/opt/av-wrf/build-manifest.json").strip()
     oci_digest = env.get("AV_WRF_OCI_DIGEST", "").strip()
+    if oci_digest and re.fullmatch(r"sha256:[0-9a-f]{64}", oci_digest) is None:
+        raise ValueError("AV_WRF_OCI_DIGEST must be sha256:<64 hex>")
     solver_prefix = env.get("AV_WRF_SOLVER_PREFIX", "/opt/av-wrf").strip() or "/opt/av-wrf"
     native_timeout_s = _optional_int(env, "AV_WRF_NATIVE_TIMEOUT_S")
     if native_timeout_s is not None and native_timeout_s < 1:

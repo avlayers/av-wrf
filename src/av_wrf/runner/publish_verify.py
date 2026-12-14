@@ -86,6 +86,12 @@ def validate_ready_receipt_metadata(
         "window_starts_utc": window.window_starts_utc,
         "window_ends_utc": window.valid_times_utc,
         "field_names": tuple(f.name for f in WRF_ZARR_V3_FIELDS),
+        # Absent on receipts published before the field existed.
+        **(
+            {}
+            if receipt.forcing_cycle_utc is None
+            else {"forcing_cycle_utc": window.forcing_cycle_utc}
+        ),
     }
     for field, value in expected.items():
         if getattr(receipt, field) != value:
