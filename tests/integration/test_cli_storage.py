@@ -227,22 +227,57 @@ class TestCliStorage(TestCase):
                 "att-01",
             ]
             fixed_now = f"2026-11-12T{hour:02d}:30:00Z"
+            now_dt = parse_iso_utc(fixed_now)
             with (
                 patch("av_wrf.cli.main.load_runtime_env", return_value=env),
                 patch("av_wrf.runner.publish_prune.datetime") as prune_dt,
                 patch("av_wrf.runner.publish.datetime") as pub_dt,
-                redirect_stdout(StringIO()),
             ):
-                now_dt = parse_iso_utc(fixed_now)
                 prune_dt.now.return_value = now_dt
                 prune_dt.strptime = datetime.strptime
                 pub_dt.now.return_value = now_dt
-                self.assertEqual(main([*base_args, "--dry-run"]), 0)
+                dry_out, dry_err = StringIO(), StringIO()
+                with redirect_stdout(dry_out), redirect_stderr(dry_err):
+                    self.assertEqual(main([*base_args, "--dry-run"]), 0)
+                self.assertEqual(
+                    json.loads(dry_out.getvalue())["prune"],
+                    [
+                        {
+                            "model_id": model,
+                            "dry_run": True,
+                            "kept_cycles": 3,
+                            "pruned_cycles": 2,
+                            "deferred_cycles": 0,
+                            "pruned_attempts": 0,
+                            "deleted_objects": 4,
+                        }
+                    ],
+                )
+                self.assertIn("Upstream prune (dry-run)", dry_err.getvalue())
+                self.assertIn("pruned_cycles=2", dry_err.getvalue())
                 for p in (*old_parts, *recent_parts, part):
                     self.assertIsNotNone(
                         dst.get_bytes(f"{published_cycle_prefix(model, p)}/_ready.json")
                     )
-                self.assertEqual(main(base_args), 0)
+                live_out, live_err = StringIO(), StringIO()
+                with redirect_stdout(live_out), redirect_stderr(live_err):
+                    self.assertEqual(main(base_args), 0)
+                self.assertEqual(
+                    json.loads(live_out.getvalue())["prune"],
+                    [
+                        {
+                            "model_id": model,
+                            "dry_run": False,
+                            "kept_cycles": 3,
+                            "pruned_cycles": 2,
+                            "deferred_cycles": 0,
+                            "pruned_attempts": 0,
+                            "deleted_objects": 4,
+                        }
+                    ],
+                )
+                self.assertIn("Upstream prune (live)", live_err.getvalue())
+                self.assertIn("pruned_cycles=2", live_err.getvalue())
             latest_raw = dst.get_bytes(f"upstream/{model}/latest.json")
             self.assertIsNotNone(latest_raw)
             assert latest_raw is not None
