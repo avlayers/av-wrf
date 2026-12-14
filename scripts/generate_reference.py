@@ -37,6 +37,7 @@ DECLARED_MARKDOWN: frozenset[str] = frozenset(
         "docs/operations.md",
         "docs/performance.md",
         "docs/plan.md",
+        "docs/roadmap.md",
         "docs/review-plan.md",
         "docs/review-remediation.md",
         "docs/reference.md",
