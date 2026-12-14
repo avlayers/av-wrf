@@ -86,6 +86,21 @@ whole list. Jobs that restore or save a cache and pull the solver image set
 the ephemeral runner. A size manifest is written with each handoff; a short
 restore fails before solve or post.
 
+## Retention
+
+After each live publish and `latest.json` advance, `av-wrf publish` prunes expired
+`upstream/<model>/YYYYMMDD/HH/` cycle partitions older than `7 days` (`DEFAULT_RETENTION_DAYS` in
+[`publish_prune.py`](../src/av_wrf/runner/publish_prune.py)). Pruning unconditionally keeps the
+cycle referenced by `upstream/<model>/latest.json`, the just-published cycle, and any cycle younger
+than `48 h`. Each expired cycle removes `_ready.json` before its Zarr payload objects, and each run
+caps deletions at `8` expired cycle partitions (`DEFAULT_MAX_PRUNE_CYCLES`). Within retained
+cycles, unreferenced `attempts/<id>/<sha>/` prefixes left by failed promotions are swept once
+older than the `6 h` active-write grace period (up to `16` per run). Pass `publish --dry-run` (or
+`--prune-dry-run`) to log eligible counts without deleting. Pruning errors log a warning and leave
+the published forecast intact. Do not attach a bucket-wide R2 lifecycle rule over `upstream/`:
+`upstream/<model>/latest.json` lives under that prefix and would expire if a product pauses longer
+than the rule TTL.
+
 ## Geography
 
 The inputs cache stores the prepared bundle. Compressed UCAR archives use the

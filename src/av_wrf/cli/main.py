@@ -148,6 +148,7 @@ def _run_publish_cmd(
         stg_store if uri == env.stage_store_uri else open_store(uri, s3=env.s3) for uri in raw_uris
     ]
     prune = bool(args.prune_stage)
+    prune_dry_run = bool(args.prune_dry_run)
     last_rec = None
     latest: list[str] = []
     for idx, dst_store in enumerate(destinations):
@@ -161,6 +162,7 @@ def _run_publish_cmd(
             stage_store=stg_store,
             allow_synthetic=bool(args.allow_synthetic_fixture),
             prune_stage=(prune and idx == len(raw_uris) - 1),
+            prune_dry_run=prune_dry_run,
             on_latest=latest.append,
         )
     if last_rec is None:

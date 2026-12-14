@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +12,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from av_wrf.cli import load_runtime_env, main
-from av_wrf.runner import load_bundle
+from av_wrf.contracts import parse_iso_utc
+from av_wrf.runner import LocalFileStore, load_bundle, published_cycle_prefix
+from tests.integration import stage_sparse_config
+from tests.integration.test_publish_recovery import _stage_attempt_with_t2
 
 CONFIG = Path(__file__).resolve().parents[2] / "config"
 
@@ -186,3 +190,66 @@ class TestCliStorage(TestCase):
                 self.assertEqual(main(plan_args), 0)
                 self.assertEqual(main(plan_args), 0)
             self.assertEqual(len(list(stage.rglob("run.lock.json"))), 1)
+
+    def test_publish_prunes_old_cycle_partitions_while_preserving_latest_and_recent(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "cfg"
+            product = stage_sparse_config(CONFIG, cfg)
+            bundle = load_bundle(cfg, product)
+            hour = bundle.product.publish_origin_hour_utc
+            origin = f"2026-11-12T{hour:02d}:00:00Z"
+            stage_dir, dst_dir = root / "stage", root / "dst"
+            stage, dst = LocalFileStore(stage_dir), LocalFileStore(dst_dir)
+            part = _stage_attempt_with_t2(cfg, stage, bundle, origin, "att-01", 290.0)
+            model = bundle.product.model_id
+            old_parts = (f"20261101/{hour:02d}", f"20261103/{hour:02d}")
+            recent_parts = (f"20261106/{hour:02d}", f"20261110/{hour:02d}")
+            for p in (*old_parts, *recent_parts):
+                prefix = published_cycle_prefix(model, p)
+                dst.put_if_absent(f"{prefix}/_ready.json", b"{}\n")
+                dst.put_if_absent(f"{prefix}/forecast.zarr/zarr.json", b"{}\n")
+            env = load_runtime_env(
+                {
+                    "AV_WRF_STAGE_STORE_URI": stage_dir.as_uri(),
+                    "AV_WRF_STORE_URI": dst_dir.as_uri(),
+                }
+            )
+            base_args = [
+                "publish",
+                "--config-dir",
+                str(cfg),
+                "--product",
+                product,
+                "--cycle",
+                part,
+                "--attempt",
+                "att-01",
+            ]
+            fixed_now = f"2026-11-12T{hour:02d}:30:00Z"
+            with (
+                patch("av_wrf.cli.main.load_runtime_env", return_value=env),
+                patch("av_wrf.runner.publish_prune.datetime") as prune_dt,
+                patch("av_wrf.runner.publish.datetime") as pub_dt,
+                redirect_stdout(StringIO()),
+            ):
+                now_dt = parse_iso_utc(fixed_now)
+                prune_dt.now.return_value = now_dt
+                prune_dt.strptime = datetime.strptime
+                pub_dt.now.return_value = now_dt
+                self.assertEqual(main([*base_args, "--dry-run"]), 0)
+                for p in (*old_parts, *recent_parts, part):
+                    self.assertIsNotNone(
+                        dst.get_bytes(f"{published_cycle_prefix(model, p)}/_ready.json")
+                    )
+                self.assertEqual(main(base_args), 0)
+            latest_raw = dst.get_bytes(f"upstream/{model}/latest.json")
+            self.assertIsNotNone(latest_raw)
+            assert latest_raw is not None
+            self.assertEqual(json.loads(latest_raw)["cycle_partition"], part)
+            for p in old_parts:
+                self.assertEqual(dst.list_prefix(published_cycle_prefix(model, p)), ())
+            for p in (*recent_parts, part):
+                self.assertIsNotNone(
+                    dst.get_bytes(f"{published_cycle_prefix(model, p)}/_ready.json")
+                )

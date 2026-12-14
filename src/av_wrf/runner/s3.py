@@ -5,8 +5,9 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -20,6 +21,12 @@ if TYPE_CHECKING:
 
 class CASConflict(RuntimeError):
     """The current object token differs from the expected token."""
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    key: str
+    last_modified_utc: datetime
 
 
 @dataclass(frozen=True)
@@ -163,6 +170,53 @@ class S3Store:
             raise ValueError("S3 response lacks an ETag")
         return token
 
+    def list_prefix(self, prefix: str) -> tuple[StoredObject, ...]:
+        """List objects under `prefix/` with UTC last-modified timestamps."""
+        full_prefix = f"{self._key(prefix)}/"
+        strip = f"{self._prefix}/" if self._prefix else ""
+        found: list[StoredObject] = []
+        token: str | None = None
+        while True:
+            response = (
+                self._client.list_objects_v2(Bucket=self._bucket, Prefix=full_prefix)
+                if token is None
+                else self._client.list_objects_v2(
+                    Bucket=self._bucket, Prefix=full_prefix, ContinuationToken=token
+                )
+            )
+            for item in response.get("Contents", ()):
+                raw_key, last_mod = item.get("Key", ""), item.get("LastModified")
+                if not raw_key or last_mod is None:
+                    continue
+                rel = raw_key.removeprefix(strip) if strip else raw_key
+                found.append(StoredObject(rel, last_mod.astimezone(UTC)))
+            if not response.get("IsTruncated"):
+                break
+            token = response.get("NextContinuationToken")
+            if not token:
+                break
+        return tuple(sorted(found, key=lambda obj: obj.key))
+
+    def delete_objects(self, keys: Sequence[str]) -> None:
+        """Delete explicit object keys in bounded batches (single keys use DeleteObject)."""
+        s3_keys = [self._key(key) for key in keys]
+        for start in range(0, len(s3_keys), 1000):
+            batch = s3_keys[start : start + 1000]
+            if len(batch) == 1:
+                self._client.delete_object(Bucket=self._bucket, Key=batch[0])
+                continue
+            response = self._client.delete_objects(
+                Bucket=self._bucket,
+                Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True},
+            )
+            errors = response.get("Errors")
+            if errors:
+                first = errors[0]
+                raise RuntimeError(
+                    f"Failed to delete S3 object {first.get('Key', '?')}: "
+                    f"{first.get('Code', 'Unknown')}"
+                )
+
     def delete_prefix(self, prefix: str) -> None:
         raise ValueError("Cloud deletion is unsafe while writers may be paused")
 
@@ -176,4 +230,4 @@ class S3Store:
         self._client.close()
 
 
-__all__ = ["CASConflict", "S3Config", "S3Store"]
+__all__ = ["CASConflict", "S3Config", "S3Store", "StoredObject"]

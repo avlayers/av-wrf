@@ -24,8 +24,13 @@ from av_wrf.core import (
     resolve_cycle_window,
 )
 from av_wrf.runner.bundle import LoadedBundle, load_bundle
+from av_wrf.runner.publish_prune import (
+    PruneReport,
+    parse_latest_pointer,
+    prune_published_cycles_safe,
+)
 from av_wrf.runner.publish_verify import (
-    ready_forecast_relpath,
+    read_ready_receipt,
     validate_post_manifest,
     validate_ready_receipt_metadata,
     verify_published_objects,
@@ -52,23 +57,6 @@ _FIXTURE, _FORECAST = "synthetic-fixture", "forecast.zarr"
 type _LatestOutcome = Literal["advanced", "current", "newer", "outside_live_window", "fixture"]
 
 
-def _latest_pointer(raw: bytes, model_id: str) -> tuple[datetime, str]:
-    doc = json.loads(raw)
-    origin = doc.get("publish_origin_utc") if isinstance(doc, dict) else None
-    if not isinstance(origin, str):
-        raise ValueError("Invalid publish origin in latest.json")
-    timestamp = parse_iso_utc(origin)
-    partition = timestamp.strftime("%Y%m%d/%H")
-    key = f"{published_cycle_prefix(model_id, partition)}/_ready.json"
-    if (doc.get("model_id"), doc.get("cycle_partition"), doc.get("ready_key")) != (
-        model_id,
-        partition,
-        key,
-    ):
-        raise ValueError("Invalid cycle identity in latest.json")
-    return timestamp, key
-
-
 def _advance_latest_pointer_with_retry(
     store: ObjectStore, receipt: ReadyReceipt, b: LoadedBundle, now_utc_iso: str | None
 ) -> _LatestOutcome:
@@ -89,7 +77,7 @@ def _advance_latest_pointer_with_retry(
         if not is_cycle_live_fresh(b.product, b.output, receipt.publish_origin_utc, now):
             return "outside_live_window"
         if current_raw is not None:
-            current, current_key = _latest_pointer(current_raw, receipt.model_id)
+            current, _, current_key = parse_latest_pointer(current_raw, receipt.model_id)
             if origin < current:
                 store.ensure_durable(latest_key)
                 return "newer"
@@ -104,30 +92,6 @@ def _advance_latest_pointer_with_retry(
     raise RuntimeError(f"Failed to advance {latest_key} after {MAX_CAS_RETRIES} CAS attempts")
 
 
-def _read_ready(
-    store: ObjectStore, root: str, model_id: str, cycle_partition: str, *, synthetic: bool = False
-) -> ReadyReceipt | None:
-    ready_key = f"{root}/_ready.json"
-    raw = store.get_bytes(ready_key)
-    if raw is None:
-        return None
-    doc = json.loads(raw)
-    if not isinstance(doc, dict):
-        raise ValueError("Corrupt _ready.json in published store")
-    receipt = ReadyReceipt.from_doc(doc)
-    if (receipt.model_id, receipt.cycle_partition) != (model_id, cycle_partition):
-        raise ValueError(f"Published receipt identity does not match {ready_key}")
-    if (receipt.schema_id, receipt.schema_version) != (ZARR_SCHEMA_ID, ZARR_SCHEMA_VERSION):
-        raise ValueError(f"Unsupported publication schema at {ready_key}")
-    ready_forecast_relpath(receipt)
-    if (receipt.forcing_profile_id == _FIXTURE, receipt.oci_digest == _FIXTURE) != (
-        synthetic,
-        synthetic,
-    ):
-        raise ValueError(f"Published receipt execution mode does not match {ready_key}")
-    return receipt
-
-
 def _check_existing_published_ready(
     store: ObjectStore,
     root: str,
@@ -138,7 +102,9 @@ def _check_existing_published_ready(
     pm: StagedPostManifest | None = None,
     pm_sha256: str | None = None,
 ) -> ReadyReceipt | None:
-    committed = _read_ready(store, root, lock.model_id, lock.cycle_partition, synthetic=synthetic)
+    committed = read_ready_receipt(
+        store, root, lock.model_id, lock.cycle_partition, synthetic=synthetic
+    )
     if committed is None:
         return None
     validate_ready_receipt_metadata(committed, b, window, require_pinned_digest=not synthetic)
@@ -205,7 +171,7 @@ def _build_ready_receipt(
         "demSource": b.domain.dem_source,
         "landuseSource": b.domain.landuse_source,
     }
-    return ReadyReceipt(
+    receipt = ReadyReceipt(
         ZARR_SCHEMA_ID,
         ZARR_SCHEMA_VERSION,
         lock.model_id,
@@ -227,6 +193,7 @@ def _build_ready_receipt(
         diagnostics_sha256,
         forcing_cycle_utc,
     )
+    return receipt
 
 
 def _promote_under_cycle_lock(
@@ -281,6 +248,30 @@ def _promote_under_cycle_lock(
     return receipt
 
 
+def _promote_from_manifest(
+    store: ObjectStore,
+    stg: ObjectStore,
+    stage_root: str,
+    pm_raw: bytes,
+    b: LoadedBundle,
+    window: CycleWindow,
+    lock: RunLock,
+    allow_synthetic: bool,
+) -> tuple[ReadyReceipt, bool]:
+    pm = validate_post_manifest(json.loads(pm_raw), b, window)
+    if pm.producer_sha256 != lock.producer_sha256:
+        raise ValueError("Staged producer SHA-256 differs from the RunLock")
+    is_synth = pm.execution_mode == "synthetic"
+    if is_synth and not allow_synthetic:
+        raise ValueError("Refusing to publish synthetic forecast to live upstream store")
+    if not is_synth:
+        verify_solver_receipt(stg, lock, None)
+    receipt = _promote_under_cycle_lock(
+        stg, store, stage_root, pm, sha256_hex(pm_raw), b, window, lock, is_synth
+    )
+    return receipt, is_synth
+
+
 def publish_cycle_receipt(
     config_root: Path,
     store: ObjectStore,
@@ -292,10 +283,12 @@ def publish_cycle_receipt(
     stage_store: ObjectStore | None = None,
     allow_synthetic: bool = False,
     prune_stage: bool = False,
+    prune_dry_run: bool = False,
     now_utc_iso: str | None = None,
     on_latest: Callable[[_LatestOutcome], None] | None = None,
+    on_prune: Callable[[PruneReport], None] | None = None,
 ) -> ReadyReceipt:
-    """Publish a verified cycle and report the latest pointer decision to `on_latest`."""
+    """Publish a verified cycle, advance latest.json, and prune expired upstream cycles."""
     stg = store if stage_store is None else stage_store
     if prune_stage and isinstance(stg, S3Store):
         raise ValueError("Cannot safely prune a cloud stage with concurrent writers")
@@ -307,23 +300,14 @@ def publish_cycle_receipt(
     # Acquire the attempt lock before any destination lock. Post uses the same attempt lock.
     with stg.cycle_lock(stage_root):
         pm_raw = stg.get_bytes(manifest_key)
-        if pm_raw is None:
-            receipt, is_synth = _recover_published_ready(
-                store, stg, lock, b, window, allow_synthetic
+        receipt, is_synth = (
+            _recover_published_ready(store, stg, lock, b, window, allow_synthetic)
+            if pm_raw is None
+            else _promote_from_manifest(
+                store, stg, stage_root, pm_raw, b, window, lock, allow_synthetic
             )
-        else:
-            pm = validate_post_manifest(json.loads(pm_raw), b, window)
-            if pm.producer_sha256 != lock.producer_sha256:
-                raise ValueError("Staged producer SHA-256 differs from the RunLock")
-            is_synth = pm.execution_mode == "synthetic"
-            if is_synth and not allow_synthetic:
-                raise ValueError("Refusing to publish synthetic forecast to live upstream store")
-            if not is_synth:
-                verify_solver_receipt(stg, lock, None)
-            receipt = _promote_under_cycle_lock(
-                stg, store, stage_root, pm, sha256_hex(pm_raw), b, window, lock, is_synth
-            )
-        latest = (
+        )
+        latest: _LatestOutcome = (
             "fixture"
             if is_synth
             else _advance_latest_pointer_with_retry(store, receipt, b, now_utc_iso)
@@ -333,13 +317,22 @@ def publish_cycle_receipt(
             stg.delete_prefix(stage_root)
     if on_latest is not None:
         on_latest(latest)
+    if not is_synth:
+        prune_published_cycles_safe(
+            store,
+            receipt.model_id,
+            now_utc_iso=now_utc_iso,
+            exempt_cycle=receipt.cycle_partition,
+            dry_run=prune_dry_run,
+            on_prune=on_prune,
+        )
     return receipt
 
 
 def load_ready_receipt(store: ObjectStore, model_id: str, cycle_partition: str) -> ReadyReceipt:
     """Load an immutable ReadyReceipt from ObjectStore for dispatch reconciliation."""
     root = published_cycle_prefix(model_id, cycle_partition)
-    receipt = _read_ready(store, root, model_id, cycle_partition)
+    receipt = read_ready_receipt(store, root, model_id, cycle_partition)
     if receipt is None:
         raise FileNotFoundError(f"Missing _ready.json for {model_id} {cycle_partition}")
     if isinstance(store, LocalFileStore):
