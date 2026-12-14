@@ -174,14 +174,16 @@ class TestForecastSelect(unittest.TestCase):
         ids = tuple(target.product_id for target in self.targets)
         self.assertEqual(options, ids)
         self.assertEqual(default, ids[0])
-        mirror = text.split("\n  prepare:", 1)[0]
-        self.assertIn("docker manifest inspect", mirror)
+        mirror = text.split("\n  mirror:", 1)[1].split("\n  prepare:", 1)[0]
+        self.assertIn("fetch-depth: 0", mirror)
+        self.assertIn("scripts.forecast_image wait", mirror)
+        self.assertNotIn(":main", mirror)
         self.assertLess(
-            mirror.index("docker manifest inspect"),
+            mirror.index("scripts.forecast_image wait"),
             mirror.index('docker pull "$src"'),
         )
-        self.assertIn("workflows/images.yml", mirror)
-        self.assertIn('"${api}/dispatches"', mirror)
+        self.assertIn("RepoDigests", mirror)
+        self.assertIn("RUNS_ON_ECR_CACHE", mirror)
         self.assertIn("group: forecast-${{ inputs.product_id }}", text)
         self.assertLess(text.index("runs-on/action@"), text.index("actions/cache"))
         self.assertIn("extras=s3-cache+ecr-cache", text)
