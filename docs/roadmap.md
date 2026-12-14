@@ -29,18 +29,20 @@ the history. Shipped behaviour lives in [architecture](architecture.md),
   observations before changing published gusts.
 - **Audit follow-ups** (`src/av_wrf`, `.github/workflows`,
   [#40](https://github.com/avlayers/av-wrf/issues/40)): owner-decision items
-  from the Dec 13 audit covering peak gust, verification, handoff, and spot
-  restart (initialization run labels shipped in
-  [#41](https://github.com/avlayers/av-wrf/pull/41)).
+  from the Dec 13 audit covering peak gust, moisture repair flag, verification,
+  and publish handoff (initialization run labels and image digest recording
+  shipped in [#41](https://github.com/avlayers/av-wrf/pull/41)).
 
 ## Later
 
 - **Deeper vertical export, land mask & twice-daily cadence** (`config/`,
   `vendor/producer-contract/`,
   [#38](https://github.com/avlayers/av-wrf/issues/38)): raise
-  `exported_levels_k > 40`, export `XLAND`, and evaluate twice-daily runs as
-  the producer prerequisite for mountain-wave transects
-  (`av-layers` [#337](https://github.com/avlayers/av-layers/issues/337)).
+  `exported_levels_k > 40` and evaluate twice-daily runs as the producer
+  prerequisite for mountain-wave transects
+  (`av-layers` [#337](https://github.com/avlayers/av-layers/issues/337)), and
+  export `XLAND` for land/water donor partitioning
+  (`av-layers` [#336](https://github.com/avlayers/av-layers/issues/336)).
   Fifty-five vertical levels, `50 hPa` top, upper Rayleigh damping, and
   adaptive stepping already run on `main`.
 - **Convective inhibition export** (`src/av_wrf/codecs/wrf_nc.py`,
