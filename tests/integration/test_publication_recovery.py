@@ -100,6 +100,7 @@ def _published_fixture(
         build_synthetic_wrf_baseline(bundle.domain, origin, base_unix),
         stream_leads(),
         "solver",
+        "sha256:" + "c" * 64,
     )
     receipt = publish_cycle_receipt(
         cfg,
@@ -295,3 +296,23 @@ def test_diagnostics_name_the_post_tree_of_a_replayed_solve(tmp_path: Path) -> N
     legacy = dataclasses.replace(stored, post_producer_sha256=None)
     assert "post_producer_sha256" not in legacy.to_doc()
     assert _same_diagnostics_physics(json_bytes(legacy.to_doc()), raw)
+
+
+def test_receipt_names_the_forcing_cycle_and_diagnostics_the_post_image(tmp_path: Path) -> None:
+    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+    window = resolve_cycle_window(bundle.product, bundle.output, receipt.publish_origin_utc)
+    assert receipt.forcing_cycle_utc == window.forcing_cycle_utc
+    assert window.forcing_cycle_utc < receipt.publish_origin_utc
+    # The receipt keeps the solve image; the diagnostics name the image that ran post.
+    assert receipt.oci_digest == "sha256:" + "b" * 64
+    raw = store.get_bytes(f"{published_cycle_prefix(receipt.model_id, part)}/_diagnostics.json")
+    assert raw is not None
+    stored = DiagnosticsReceipt.from_doc(json.loads(raw))
+    assert (stored.post_oci_digest, stored.q2_floored_cells) == ("sha256:" + "c" * 64, 0)
+    with pytest.raises(ValueError, match="post_oci_digest"):
+        dataclasses.replace(stored, post_oci_digest="latest")
+    older = dataclasses.replace(stored, post_oci_digest=None, q2_floored_cells=None)
+    assert _same_diagnostics_physics(json_bytes(older.to_doc()), raw)
+    assert not _same_diagnostics_physics(
+        json_bytes(dataclasses.replace(stored, q2_floored_cells=1).to_doc()), raw
+    )

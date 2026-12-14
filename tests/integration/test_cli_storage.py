@@ -47,6 +47,28 @@ class TestCliStorage(TestCase):
                 json.loads(stdout.getvalue())["latest"], ["outside_live_window", "newer"]
             )
 
+    def test_post_records_the_image_named_by_the_environment(self) -> None:
+        product = next((CONFIG / "products").glob("*.yaml")).stem
+        hour = load_bundle(CONFIG, product).product.publish_origin_hour_utc
+        cycle = f"20261112/{hour:02d}"
+        args = ["post", "--config-dir", str(CONFIG), "--product", product, "--cycle", cycle]
+        digest = "sha256:" + "c" * 64
+        with TemporaryDirectory() as tmp:
+            stage = (Path(tmp) / "stage").as_uri()
+            for raw, expected in ((digest, digest), ("", None)):
+                env = load_runtime_env({"AV_WRF_STORE_URI": stage, "AV_WRF_OCI_DIGEST": raw})
+                with (
+                    patch("av_wrf.cli.main.load_runtime_env", return_value=env),
+                    patch(
+                        "av_wrf.cli.main.post_cycle_from_inputs", return_value=("zarr", 1)
+                    ) as post,
+                    redirect_stdout(StringIO()),
+                ):
+                    self.assertEqual(main([*args, "--synthetic"]), 0)
+                self.assertEqual(post.call_args.kwargs["post_oci_digest"], expected)
+        with self.assertRaisesRegex(ValueError, "AV_WRF_OCI_DIGEST"):
+            load_runtime_env({"AV_WRF_OCI_DIGEST": "solver:latest"})
+
     def test_recover_uses_destination_store_without_stage(self) -> None:
         product = next((CONFIG / "products").glob("*.yaml")).stem
         hour = load_bundle(CONFIG, product).product.publish_origin_hour_utc

@@ -11,12 +11,14 @@ import pytest
 from av_wrf.codecs import build_synthetic_wrf_baseline, build_synthetic_wrf_step
 from av_wrf.contracts import (
     AccumBaseline,
+    CompMass2D,
     CycleWindow,
     DomainProfile,
     NormalizedWrfFrame,
     RawWrfBaselineInput,
     RawWrfStepInput,
     ScienceProfile,
+    Slab2DF32,
     parse_iso_utc,
 )
 from av_wrf.core import post_frame, resolve_cycle_window
@@ -100,3 +102,22 @@ def test_rejects_step_count_and_timestamp_drift(
 
     with pytest.raises(ValueError, match=message):
         _stream_staged_frames(store, "staged", baseline, leads(), window, bundle)
+
+
+def test_counts_floored_q2_cells_inside_the_published_crop(stream_case: _Case) -> None:
+    bundle, window, baseline, store = stream_case
+    trim = bundle.domain.bdy_trim_cells
+
+    def leads() -> Iterator[RawWrfStepInput]:
+        for hour, stamp in zip(window.lead_hours, window.valid_times_utc, strict=True):
+            step = build_synthetic_wrf_step(
+                bundle.domain, stamp, baseline.valid_time_unix_s + hour * 3600, hour
+            )
+            ny, nx = step.q2_kgkg.ny, step.q2_kgkg.nx
+            q2 = list(step.q2_kgkg.buf)
+            q2[trim * nx + trim] = -0.005  # Inside the crop: floored and counted.
+            q2[0] = -0.005  # In the sponge: never published, not counted.
+            yield replace(step, q2_kgkg=CompMass2D(Slab2DF32.from_values(ny, nx, q2)))
+
+    *_, floored = _stream_staged_frames(store, "staged", baseline, leads(), window, bundle)
+    assert floored == len(window.lead_hours)

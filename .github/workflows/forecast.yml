@@ -414,6 +414,12 @@ jobs:
               }' "$rsl") || steps=unreadable
             steps=${steps:-fixed-step}
           fi
+          # Handoff parts for a smaller publish bundle (WRF-08): uncompressed bytes by kind.
+          handoff=missing
+          if [[ -f "$SCRATCH/bundle/MANIFEST.txt" ]]; then
+            handoff=$(awk '{ k = $2 ~ /^grib\// ? "grib" : match($2, /wrfout_d[0-9]+/) ? substr($2, RSTART, RLENGTH) : $2 ~ /\/met_em\./ ? "met_em" : "other"; b[k] += $1 }
+              END { for (k in b) printf "%s %.2f GB, ", k, b[k] / 1e9 }' "$SCRATCH/bundle/MANIFEST.txt") || handoff=unreadable
+          fi
           {
             echo "### Solve measurement"
             echo "Wall seconds: ${seconds}"
@@ -424,6 +430,7 @@ jobs:
             echo "Lifecycle: ${RUNS_ON_INSTANCE_LIFECYCLE:-missing}"
             echo "Zone: ${RUNS_ON_AWS_AZ:-missing}"
             echo "Cache hit: ${CACHE_HIT}"
+            echo "Handoff bytes: ${handoff%, }"
             echo "The operations estimate is a planning number. Replace it from this wall time."
             echo "Do not raise the 1.5 timeout multiplier; change the instance if the run is slow."
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -463,6 +470,7 @@ jobs:
     env:
       SCRATCH: ${{ github.workspace }}/scratch
       IMAGE: ${{ needs.mirror.outputs.ecr_image }}
+      AV_WRF_OCI_DIGEST: ${{ needs.mirror.outputs.digest }}
       PRODUCT: ${{ matrix.run.product_id }}
       CYCLE: ${{ matrix.run.cycle_iso }}
       ATTEMPT: ${{ matrix.run.attempt }}

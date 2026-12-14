@@ -150,9 +150,9 @@ def _check_existing_published_ready(
     path = committed.zarr_relpath
     if path != _FORECAST and pm_sha256 is not None and path.split("/")[2] != pm_sha256:
         raise ValueError("Published forecast path differs from the staged manifest")
-    if committed != _build_ready_receipt(
-        lock, b, window, digests, synthetic, path, committed.diagnostics_sha256
-    ):
+    diag = committed.diagnostics_sha256
+    forcing = committed.forcing_cycle_utc and lock.forcing_cycle_utc  # None: predates the field.
+    if committed != _build_ready_receipt(lock, b, window, digests, synthetic, path, diag, forcing):
         raise ValueError("Published receipt provenance or inventory does not match the RunLock")
     verify_published_objects(
         store, root, committed, b, window, pm.diagnostics_sha256 if pm is not None else None
@@ -173,7 +173,9 @@ def _recover_published_ready(
     for synthetic in (False, True):
         if synthetic and not allow_synthetic:
             break
-        root = _destination_prefix(lock, synthetic)
+        root = (synthetic_cycle_prefix if synthetic else published_cycle_prefix)(
+            lock.model_id, lock.cycle_partition
+        )
         try:
             receipt = _check_existing_published_ready(store, root, lock, b, window, synthetic)
         except FileExistsError as exc:
@@ -185,14 +187,7 @@ def _recover_published_ready(
             return receipt, synthetic
     if conflict is not None:
         raise conflict
-    raise FileNotFoundError(
-        "Missing post_manifest.json; run `av-wrf post` to stage or restage this attempt"
-    )
-
-
-def _destination_prefix(lock: RunLock, synthetic: bool) -> str:
-    build_prefix = synthetic_cycle_prefix if synthetic else published_cycle_prefix
-    return build_prefix(lock.model_id, lock.cycle_partition)
+    raise FileNotFoundError("Missing post_manifest.json; run `av-wrf post` to restage it")
 
 
 def _build_ready_receipt(
@@ -203,6 +198,7 @@ def _build_ready_receipt(
     is_synth: bool,
     zarr_relpath: str,
     diagnostics_sha256: str | None,
+    forcing_cycle_utc: str | None,
 ) -> ReadyReceipt:
     grid_meta = {
         **published_lambert_grid_metadata(b.domain),
@@ -229,6 +225,7 @@ def _build_ready_receipt(
         _FIXTURE if is_synth else lock.forcing_profile_id,
         _FIXTURE if is_synth else lock.build_manifest.oci_digest,
         diagnostics_sha256,
+        forcing_cycle_utc,
     )
 
 
@@ -243,7 +240,9 @@ def _promote_under_cycle_lock(
     lock: RunLock,
     is_synth: bool,
 ) -> ReadyReceipt:
-    pub_root = _destination_prefix(lock, is_synth)
+    pub_root = (synthetic_cycle_prefix if is_synth else published_cycle_prefix)(
+        lock.model_id, lock.cycle_partition
+    )
     ready_key = f"{pub_root}/_ready.json"
     with dst_store.cycle_lock(pub_root):
         already = _check_existing_published_ready(
@@ -265,6 +264,7 @@ def _promote_under_cycle_lock(
             is_synth,
             zarr_relpath,
             pm.diagnostics_sha256,
+            lock.forcing_cycle_utc,
         )
         ready_raw = json_bytes(receipt.to_doc())
         if local is not None:

@@ -231,6 +231,7 @@ def _dispatch_cycle_cmd(args: argparse.Namespace, env: RuntimeEnv, cfg_dir: Path
                 wrfout_dir=args.wrfout_dir,
                 synthetic=bool(args.synthetic),
                 bundle=bundle,
+                post_oci_digest=env.oci_digest or None,
             )
             out = {"status": "posted", "zarr_prefix": prefix, "leads": count}
         else:

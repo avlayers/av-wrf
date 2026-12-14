@@ -58,6 +58,7 @@ type _StreamResult = tuple[
     list[tuple[str, str]],
     tuple[float, float, float, float],
     list[float],
+    int,
 ]
 
 
@@ -95,6 +96,11 @@ def _frame_window_totals(frame: NormalizedWrfFrame) -> tuple[float, float, float
     return sh_m * dt_h, lh_m * dt_h, pr_m * dt_h, dt_h
 
 
+def _floored_q2_cells(step: RawWrfStepInput, trim: int) -> int:
+    """Published cells whose MYNN Q2 undershoot post_frame floors to dry air (WRF-05)."""
+    return int(np.count_nonzero(np.asarray(crop_sponge_2d(step.q2_kgkg, trim).buf) < 0.0))
+
+
 def _stream_staged_frames(
     store: ObjectStore,
     zarr_stage: str,
@@ -115,6 +121,7 @@ def _stream_staged_frames(
     digests: list[tuple[str, str]] = []
     dps_series: list[float] = []
     sh_wh, lh_wh, total_h, pr_tot, max_cfl = 0.0, 0.0, 0.0, 0.0, 0.0
+    q2_floored = 0
     prev_psfc: Sequence[float] = crop_sponge_2d(f000_step.psfc_pa, b.domain.bdy_trim_cells).buf
     steps = iter(lead_steps)
     scheduled = zip(window.valid_times_utc, starts_s, valid_s, strict=True)
@@ -127,6 +134,7 @@ def _stream_staged_frames(
         if raw_step.terrain_m != f000_step.terrain_m:
             raise ValueError(f"WRF HGT changed since f000 at {expected_time}")
         frame, base = post_frame(base, raw_step, b.domain, b.science, lead_h=window.lead_hours[i])
+        q2_floored += _floored_q2_cells(raw_step, b.domain.bdy_trim_cells)
         if (frame.window_start_unix_s, frame.window_end_unix_s) != (start_s, end_s):
             raise ValueError(f"Unexpected accumulation window for {expected_time}")
         max_cfl = max(max_cfl, validate_frame_columns(frame, b.domain))
@@ -151,7 +159,7 @@ def _stream_staged_frames(
         for rel, data in sorted(coords.items())
     )
     stats = (sh_wh / total_h, lh_wh / total_h, pr_tot, max_cfl)
-    return digests, stats, dps_series
+    return digests, stats, dps_series, q2_floored
 
 
 def _same_diagnostics_physics(existing_raw: bytes, candidate_raw: bytes) -> bool:
@@ -161,6 +169,11 @@ def _same_diagnostics_physics(existing_raw: bytes, candidate_raw: bytes) -> bool
     for doc in (o, n):
         doc.pop("stage_seconds", None)
         doc.pop("post_producer_sha256", None)
+        doc.pop("post_oci_digest", None)
+    # A count written by an older tree is absent, not zero.
+    if "q2_floored_cells" not in o or "q2_floored_cells" not in n:
+        o.pop("q2_floored_cells", None)
+        n.pop("q2_floored_cells", None)
     return o == n
 
 
@@ -173,8 +186,9 @@ def _stage_diagnostics_and_manifest(
     streamed: _StreamResult,
     elapsed_s: float,
     execution_mode: str,
+    post_oci_digest: str | None,
 ) -> bytes:
-    shard_digests, (sh_m, lh_m, pr_tot, max_cfl), dps = streamed
+    shard_digests, (sh_m, lh_m, pr_tot, max_cfl), dps, q2_floored = streamed
     diag = DiagnosticsReceipt(
         lk.model_id,
         lk.cycle_partition,
@@ -186,6 +200,8 @@ def _stage_diagnostics_and_manifest(
         round(lh_m, 4),
         round(pr_tot, 4),
         producer_sha256(),
+        post_oci_digest,
+        q2_floored,
     )
     diag_sha = put_idempotent(
         store,
@@ -214,6 +230,7 @@ def _stage_cycle(
     f000_step: RawWrfBaselineInput | RawWrfStepInput,
     lead_steps: Iterable[RawWrfStepInput],
     execution_mode: Literal["solver", "synthetic"],
+    post_oci_digest: str | None = None,
 ) -> str:
     stage_root = attempt_stage_prefix(lk.product_id, lk.cycle_partition, lk.attempt_id)
     zarr_stage = f"{stage_root}/forecast.zarr"
@@ -227,7 +244,15 @@ def _stage_cycle(
         streamed = _stream_staged_frames(store, zarr_stage, f000_step, lead_steps, window, b)
         elapsed_s = round(max(1e-4, time.perf_counter() - t0), 4)
         manifest = _stage_diagnostics_and_manifest(
-            store, stage_root, lk, window, meta_digests, streamed, elapsed_s, execution_mode
+            store,
+            stage_root,
+            lk,
+            window,
+            meta_digests,
+            streamed,
+            elapsed_s,
+            execution_mode,
+            post_oci_digest,
         )
         pm_key = post_manifest_key(lk.product_id, lk.cycle_partition, lk.attempt_id)
         put_idempotent(store, pm_key, manifest)
@@ -293,11 +318,15 @@ def post_cycle_from_inputs(
     wrfout_dir: Path | None,
     synthetic: bool = False,
     bundle: LoadedBundle | None = None,
+    post_oci_digest: str | None = None,
 ) -> tuple[str, int]:
-    """Stage Zarr from verified solver output or an explicitly synthetic fixture."""
+    """Stage Zarr from verified solver output or an explicitly synthetic fixture.
+
+    `post_oci_digest` names the image running post, which a replayed solve does not share.
+    """
     b = load_bundle(config_root, product_id) if bundle is None else bundle
     lk = load_run_lock(store, product_id, cycle_partition, attempt_id, bundle=b)
     verify_producer_sha256(lk, allow_solved_replay=True)
     win = resolve_cycle_window(b.product, b.output, lk.publish_origin_utc)
     mode, f0, st = _open_cycle_inputs(store, b, lk, win, wrfout_dir, synthetic)
-    return _stage_cycle(store, b, lk, win, f0, st, mode), len(win.lead_hours)
+    return _stage_cycle(store, b, lk, win, f0, st, mode, post_oci_digest), len(win.lead_hours)
