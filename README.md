@@ -26,6 +26,7 @@ sample packs, and tiles belong to `av-layers`.
 - [Operations](docs/operations.md): daily forecast runner, geography cache, and secrets.
 - [Contract](vendor/producer-contract/README.md): provisional `wrf-zarr-v3` schema.
 - [Containers](docker/README.md): runtime and pinned WRF/WPS solver builds.
+- [Roadmap](docs/roadmap.md): planned work synced with open issues.
 - [Plan](docs/plan.md) and [review evidence](docs/review-plan.md): release gates and measurements.
 - [AGENTS.md](AGENTS.md): repository rules; `python3 scripts/check_repo.py` checks structure.
 
