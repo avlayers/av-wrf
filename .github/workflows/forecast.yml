@@ -112,6 +112,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       pending: ${{ steps.filter.outputs.pending }}
+      dispatch: ${{ steps.filter.outputs.dispatch }}
       count: ${{ steps.filter.outputs.count }}
     defaults:
       run:
@@ -141,7 +142,9 @@ jobs:
             s3://*) ;;
             *) echo "::error::AV_WRF_STORE_URI must be s3://"; exit 1 ;;
           esac
-          pending=$(uv run python -m scripts.forecast_select pending --runs "$RUNS")
+          gated=$(uv run python -m scripts.forecast_select gate --runs "$RUNS")
+          pending=$(uv run python -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["pending"], separators=(",", ":")))' "$gated")
+          dispatch=$(uv run python -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["dispatch"], separators=(",", ":")))' "$gated")
           count=$(uv run python -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$pending")
           if [[ "$count" == "0" ]]; then
             pending='[{"skip":"1","solver_label":"ubuntu-latest","timeout_minutes":10,"prepare_minutes":10,"product_id":"skip","cycle_iso":"1970-01-01T00:00:00Z","attempt":"skip","cycle_partition":"19700101/00","mpi_ranks":1,"native_timeout_s":60,"inputs_cache_key":"skip","wrfout_cache_key":"skip","geog_cache_key":"skip","volume":"40gb"}]'
@@ -149,6 +152,9 @@ jobs:
           {
             echo "pending<<EOF"
             printf '%s\n' "$pending"
+            echo "EOF"
+            echo "dispatch<<EOF"
+            printf '%s\n' "$dispatch"
             echo "EOF"
             echo "count=$count"
           } >> "$GITHUB_OUTPUT"
@@ -530,7 +536,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ${{ fromJson(needs.resolve.outputs.runs) }}
+        run: ${{ fromJson(needs.gate.outputs.dispatch) }}
     env:
       PRODUCT: ${{ matrix.run.product_id }}
       CYCLE: ${{ matrix.run.cycle_iso }}

@@ -61,15 +61,17 @@ def select_runs(
     return jobs
 
 
-def cycle_published(config_dir: Path, product_id: str, cycle_iso: str, store_uri: str) -> bool:
-    """Return whether the durable store already holds this cycle's ready receipt."""
+def published_attempt(
+    config_dir: Path, product_id: str, cycle_iso: str, store_uri: str
+) -> str | None:
+    """Return the committed attempt id when the durable store holds this cycle's ready receipt."""
     bundle = load_bundle(config_dir, product_id)
     _origin, partition = parse_cycle_arg(cycle_iso, bundle.product)
     store = open_store(store_uri, s3=load_runtime_env().s3)
     try:
         receipt = load_ready_receipt(store, bundle.product.model_id, partition)
     except FileNotFoundError:
-        return False
+        return None
     # A publish that died between _ready.json and latest.json leaves the pointer behind.
     # Repair it here; a pointer fault must not block the explicit-cycle dispatch.
     try:
@@ -78,19 +80,38 @@ def cycle_published(config_dir: Path, product_id: str, cycle_iso: str, store_uri
         outcome = f"not repaired ({exc})"
         print(f"::warning::{product_id} {partition} latest.json {outcome}", file=sys.stderr)
     print(f"forecast_select: {product_id} {partition} latest {outcome}", file=sys.stderr)
-    return True
+    return receipt.attempt_id
+
+
+def cycle_published(config_dir: Path, product_id: str, cycle_iso: str, store_uri: str) -> bool:
+    """Return whether the durable store already holds this cycle's ready receipt."""
+    return published_attempt(config_dir, product_id, cycle_iso, store_uri) is not None
+
+
+def gate_runs(
+    config_dir: Path, store_uri: str, runs: list[dict[str, object]]
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Split runs into pending compute runs and dispatch runs with committed attempts."""
+    pending: list[dict[str, object]] = []
+    dispatch: list[dict[str, object]] = []
+    for run in runs:
+        product_id = _req(run, "product_id")
+        cycle_iso = _req(run, "cycle_iso")
+        committed = published_attempt(config_dir, product_id, cycle_iso, store_uri)
+        if committed is None:
+            pending.append(run)
+            dispatch.append(run)
+        else:
+            # Skipped compute reuses the durable cycle; dispatch verifies that committed attempt.
+            dispatch.append({**run, "attempt": committed})
+    return pending, dispatch
 
 
 def drop_published(
     config_dir: Path, store_uri: str, runs: list[dict[str, object]]
 ) -> list[dict[str, object]]:
     """Drop cycles that already have a ready receipt in the durable store."""
-    pending: list[dict[str, object]] = []
-    for run in runs:
-        product_id = _req(run, "product_id")
-        cycle_iso = _req(run, "cycle_iso")
-        if not cycle_published(config_dir, product_id, cycle_iso, store_uri):
-            pending.append(run)
+    pending, _dispatch = gate_runs(config_dir, store_uri, runs)
     return pending
 
 
@@ -225,12 +246,12 @@ def _command_select(args: argparse.Namespace) -> int:
     return 0
 
 
-def _command_pending(args: argparse.Namespace) -> int:
+def _command_gate(args: argparse.Namespace) -> int:
     store_uri = load_runtime_env().store_uri
     if not store_uri:
         raise ValueError("AV_WRF_STORE_URI is required")
-    runs = drop_published(args.config_dir, store_uri, _load_run_list(str(args.runs)))
-    print(json.dumps(runs, separators=(",", ":")))
+    pending, dispatch = gate_runs(args.config_dir, store_uri, _load_run_list(str(args.runs)))
+    print(json.dumps({"pending": pending, "dispatch": dispatch}, separators=(",", ":")))
     return 0
 
 
@@ -238,9 +259,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     _add_select(sub.add_parser("select"))
-    pending = sub.add_parser("pending")
-    pending.add_argument("--config-dir", type=Path, default=Path("config"))
-    pending.add_argument("--runs", required=True)
+    gate = sub.add_parser("gate")
+    gate.add_argument("--config-dir", type=Path, default=Path("config"))
+    gate.add_argument("--runs", required=True)
     for name in ("manifest", "verify-manifest"):
         command = sub.add_parser(name)
         command.add_argument("root", type=Path)
@@ -253,8 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "select":
             return _command_select(args)
-        if args.command == "pending":
-            return _command_pending(args)
+        if args.command == "gate":
+            return _command_gate(args)
         if args.command == "manifest":
             write_manifest(args.root)
             return 0
