@@ -23,8 +23,9 @@ from av_wrf.runner.mirrors import (
 )
 from av_wrf.runner.post import post_cycle_from_inputs
 from av_wrf.runner.publish import load_ready_receipt, publish_cycle_receipt
+from av_wrf.runner.publish_prune import PruneReport, prune_published_cycles
 from av_wrf.runner.recovery import advance_committed_latest, recover_committed_cycle
-from av_wrf.runner.s3 import S3Config
+from av_wrf.runner.s3 import S3Config, StoredObject
 from av_wrf.runner.solver import (
     load_build_manifest,
     parse_build_manifest,
@@ -61,7 +62,9 @@ __all__ = [
     "LoadedBundle",
     "LocalFileStore",
     "ObjectStore",
+    "PruneReport",
     "S3Config",
+    "StoredObject",
     "acquire_forcing",
     "advance_committed_latest",
     "attempt_stage_prefix",
@@ -81,6 +84,7 @@ __all__ = [
     "post_cycle_from_inputs",
     "post_manifest_key",
     "prep_cycle_namelists",
+    "prune_published_cycles",
     "publish_cycle_receipt",
     "published_cycle_prefix",
     "put_idempotent",

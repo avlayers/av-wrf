@@ -95,6 +95,13 @@ def _add_publish_flags(cmd_name: str, cmd: argparse.ArgumentParser) -> None:
         help="Delete staged attempt prefix after promotion succeeds",
     )
     cmd.add_argument(
+        "--prune-dry-run",
+        "--dry-run",
+        dest="prune_dry_run",
+        action="store_true",
+        help="Log expired upstream cycle and abandoned attempt counts without deleting",
+    )
+    cmd.add_argument(
         "--store-uri",
         action="append",
         help="Target destination store URI(s) (repeatable; defaults to AV_WRF_STORE_URI)",

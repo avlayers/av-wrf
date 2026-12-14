@@ -22,6 +22,8 @@ from av_wrf.codecs import (
 from av_wrf.contracts import (
     WRF_ZARR_V3_3D_NAMES,
     WRF_ZARR_V3_FIELDS,
+    ZARR_SCHEMA_ID,
+    ZARR_SCHEMA_VERSION,
     CycleWindow,
     DiagnosticsReceipt,
     ReadyReceipt,
@@ -305,7 +307,38 @@ def write_verified_payload(
     write("_diagnostics.json", diag_raw)
 
 
+def read_ready_receipt(
+    store: ObjectStore,
+    root: str,
+    model_id: str,
+    cycle_partition: str,
+    *,
+    synthetic: bool = False,
+) -> ReadyReceipt | None:
+    """Read and validate `_ready.json` under `root`, or return None when absent."""
+    ready_key = f"{root}/_ready.json"
+    raw = store.get_bytes(ready_key)
+    if raw is None:
+        return None
+    doc = json.loads(raw)
+    if not isinstance(doc, dict):
+        raise ValueError("Corrupt _ready.json in published store")
+    receipt = ReadyReceipt.from_doc(doc)
+    if (receipt.model_id, receipt.cycle_partition) != (model_id, cycle_partition):
+        raise ValueError(f"Published receipt identity does not match {ready_key}")
+    if (receipt.schema_id, receipt.schema_version) != (ZARR_SCHEMA_ID, ZARR_SCHEMA_VERSION):
+        raise ValueError(f"Unsupported publication schema at {ready_key}")
+    ready_forecast_relpath(receipt)
+    if (
+        receipt.forcing_profile_id == "synthetic-fixture",
+        receipt.oci_digest == "synthetic-fixture",
+    ) != (synthetic, synthetic):
+        raise ValueError(f"Published receipt execution mode does not match {ready_key}")
+    return receipt
+
+
 __all__ = [
+    "read_ready_receipt",
     "ready_forecast_relpath",
     "validate_post_manifest",
     "validate_ready_receipt_metadata",

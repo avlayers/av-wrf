@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
-from collections.abc import Sequence
+import logging
+import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from av_wrf.cli.env import RuntimeEnv, load_runtime_env
@@ -14,6 +17,7 @@ from av_wrf.runner import (
     BuildManifest,
     LoadedBundle,
     ObjectStore,
+    PruneReport,
     acquire_forcing,
     check_all_products,
     check_product_config,
@@ -135,6 +139,18 @@ def _run_forcing_manifest_cmd(
     return {"status": "forcing_verified", "forecast_hours": manifest.forecast_hours}
 
 
+def _prune_summary(report: PruneReport) -> dict[str, object]:
+    return {
+        "model_id": report.model_id,
+        "dry_run": report.dry_run,
+        "kept_cycles": len(report.kept_cycles),
+        "pruned_cycles": len(report.pruned_cycles),
+        "deferred_cycles": len(report.deferred_cycles),
+        "pruned_attempts": len(report.pruned_attempts),
+        "deleted_objects": report.deleted_objects,
+    }
+
+
 def _run_publish_cmd(
     args: argparse.Namespace,
     env: RuntimeEnv,
@@ -148,8 +164,10 @@ def _run_publish_cmd(
         stg_store if uri == env.stage_store_uri else open_store(uri, s3=env.s3) for uri in raw_uris
     ]
     prune = bool(args.prune_stage)
+    prune_dry_run = bool(args.prune_dry_run)
     last_rec = None
     latest: list[str] = []
+    prune_reports: list[dict[str, object]] = []
     for idx, dst_store in enumerate(destinations):
         last_rec = publish_cycle_receipt(
             cfg_dir,
@@ -161,7 +179,9 @@ def _run_publish_cmd(
             stage_store=stg_store,
             allow_synthetic=bool(args.allow_synthetic_fixture),
             prune_stage=(prune and idx == len(raw_uris) - 1),
+            prune_dry_run=prune_dry_run,
             on_latest=latest.append,
+            on_prune=lambda report: prune_reports.append(_prune_summary(report)),
         )
     if last_rec is None:
         raise ValueError("No destination store URI provided to publish")
@@ -172,6 +192,7 @@ def _run_publish_cmd(
         "destinations": len(raw_uris),
         "forcing_profile_id": last_rec.forcing_profile_id,
         "latest": latest,
+        "prune": prune_reports,
     }
 
 
@@ -240,6 +261,25 @@ def _dispatch_cycle_cmd(args: argparse.Namespace, env: RuntimeEnv, cfg_dir: Path
     return 0
 
 
+@contextlib.contextmanager
+def _cli_stderr_logging() -> Iterator[None]:
+    pkg_logger = logging.getLogger("av_wrf")
+    if pkg_logger.handlers:
+        yield
+        return
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    prev_level = pkg_logger.level
+    pkg_logger.addHandler(handler)
+    if prev_level == logging.NOTSET or prev_level > logging.INFO:
+        pkg_logger.setLevel(logging.INFO)
+    try:
+        yield
+    finally:
+        pkg_logger.removeHandler(handler)
+        pkg_logger.setLevel(prev_level)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -249,17 +289,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in {"publish", "recover"} and not (args.store_uri or env.store_uri):
         parser.error("Set AV_WRF_STORE_URI or pass --store-uri for the destination")
     cfg_dir = Path(args.config_dir)
-    if args.command == "check":
-        prod_opt = str(args.product) if args.product is not None else None
-        return _run_check(cfg_dir, prod_opt, env.mpi_ranks)
-    if args.command == "geog":
-        geo_em, geo_sha = run_geogrid(
-            cfg_dir,
-            product_id=str(args.product),
-            work_dir=Path(args.work_dir),
-            solver_prefix=Path(env.solver_prefix),
-            timeout_s=env.native_timeout_s,
-        )
-        print(json.dumps({"status": "geog_ready", "geo_em": str(geo_em), "sha256": geo_sha}))
-        return 0
-    return _dispatch_cycle_cmd(args, env, cfg_dir)
+    with _cli_stderr_logging():
+        if args.command == "check":
+            prod_opt = str(args.product) if args.product is not None else None
+            return _run_check(cfg_dir, prod_opt, env.mpi_ranks)
+        if args.command == "geog":
+            geo_em, geo_sha = run_geogrid(
+                cfg_dir,
+                product_id=str(args.product),
+                work_dir=Path(args.work_dir),
+                solver_prefix=Path(env.solver_prefix),
+                timeout_s=env.native_timeout_s,
+            )
+            print(json.dumps({"status": "geog_ready", "geo_em": str(geo_em), "sha256": geo_sha}))
+            return 0
+        return _dispatch_cycle_cmd(args, env, cfg_dir)

@@ -11,15 +11,16 @@ import shutil
 import threading
 import unicodedata
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import unquote, urlparse
 from weakref import WeakValueDictionary
 
 from av_wrf.runner.s3 import CASConflict as CASConflict
-from av_wrf.runner.s3 import S3Config, S3Store
+from av_wrf.runner.s3 import S3Config, S3Store, StoredObject
 
 _INPROC_LOCKS_GUARD = threading.Lock()
 _INPROC_LOCKS: WeakValueDictionary[Path, threading.Lock] = WeakValueDictionary()
@@ -42,18 +43,15 @@ def _exclusive_lock(path: Path) -> Iterator[None]:
 
 
 def sha256_hex(payload: bytes) -> str:
-    """Return lowercase SHA-256 hex digest of in-memory payload."""
     return hashlib.sha256(payload).hexdigest()
 
 
 def sha256_file(path: Path) -> str:
-    """Stream file and return lowercase SHA-256 hex digest."""
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def _copy_sha256_file(source: Path, destination: Path) -> str:
-    """Write a new file and hash the bytes copied from its source."""
     digest = hashlib.sha256()
     with source.open("rb") as src, destination.open("xb") as dst:
         while chunk := src.read(1024 * 1024):
@@ -63,37 +61,30 @@ def _copy_sha256_file(source: Path, destination: Path) -> str:
 
 
 def json_bytes(obj: object) -> bytes:
-    """Serialize obj as deterministic sorted-key UTF-8 JSON bytes with trailing newline."""
     return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
 def run_lock_key(product_id: str, cycle_partition: str, attempt_id: str) -> str:
-    """Return canonical ObjectStore key for an attempt's RunLock."""
     return f"runs/{product_id}/{cycle_partition}/attempts/{attempt_id}/run.lock.json"
 
 
 def solver_receipt_key(product_id: str, cycle_partition: str, attempt_id: str) -> str:
-    """Return canonical ObjectStore key for an attempt's verified SolverReceipt."""
     return f"runs/{product_id}/{cycle_partition}/attempts/{attempt_id}/solver_receipt.json"
 
 
 def post_manifest_key(product_id: str, cycle_partition: str, attempt_id: str) -> str:
-    """Return canonical ObjectStore key for an attempt's staged post manifest."""
     return f"runs/{product_id}/{cycle_partition}/attempts/{attempt_id}/post_manifest.json"
 
 
 def attempt_stage_prefix(product_id: str, cycle_partition: str, attempt_id: str) -> str:
-    """Return attempt-scoped staging prefix isolated from live upstream cycles."""
     return f"runs/{product_id}/{cycle_partition}/attempts/{attempt_id}/staged"
 
 
 def published_cycle_prefix(model_id: str, cycle_partition: str) -> str:
-    """Return canonical upstream published cycle prefix."""
     return f"upstream/{model_id}/{cycle_partition}"
 
 
 def synthetic_cycle_prefix(model_id: str, cycle_partition: str) -> str:
-    """Return isolated synthetic fixture prefix outside live upstream/ namespace."""
     return f"fixtures/synthetic/{model_id}/{cycle_partition}"
 
 
@@ -104,6 +95,8 @@ class ObjectStore(Protocol):
     def get_with_token(self, key: str) -> tuple[bytes | None, str | None]: ...
     def ensure_durable(self, key: str) -> None: ...
     def put_if_absent(self, key: str, payload: bytes) -> str: ...
+    def list_prefix(self, prefix: str) -> tuple[StoredObject, ...]: ...
+    def delete_objects(self, keys: Sequence[str]) -> None: ...
     def delete_prefix(self, prefix: str) -> None: ...
     def compare_and_swap(self, key: str, payload: bytes, expected_token: str | None) -> str: ...
     def cycle_lock(self, prefix: str) -> AbstractContextManager[None]: ...
@@ -256,6 +249,38 @@ class LocalFileStore:
         finally:
             if scratch.exists():
                 shutil.rmtree(scratch)
+
+    def list_prefix(self, prefix: str) -> tuple[StoredObject, ...]:
+        target = self._resolve(prefix)
+        if not target.exists():
+            return ()
+        paths = [target] if target.is_file() else []
+        if not paths:
+            for directory, dirs, files in os.walk(target):
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                paths.extend(Path(directory) / n for n in files if not n.startswith("."))
+        found: list[StoredObject] = []
+        for path in paths:
+            with contextlib.suppress(FileNotFoundError):
+                mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+                found.append(StoredObject(path.relative_to(self._root).as_posix(), mtime))
+        return tuple(sorted(found, key=lambda obj: obj.key))
+
+    def delete_objects(self, keys: Sequence[str]) -> None:
+        parents: set[Path] = set()
+        for key in keys:
+            target = self._resolve(key)
+            target.unlink(missing_ok=True)
+            parents.add(target.parent)
+        for cur in sorted(parents, key=lambda p: len(p.parts), reverse=True):
+            while cur != self._root:
+                try:
+                    cur.rmdir()
+                except OSError:
+                    break
+                cur = cur.parent
+            if cur.is_dir():
+                _sync_directory(cur)
 
     def delete_prefix(self, prefix: str) -> None:
         target = self._resolve(prefix)
