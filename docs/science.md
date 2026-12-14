@@ -129,8 +129,11 @@ their respective sides of the Zarr v3 contract:
    storage rounding. Material pressure velocity also depends on pressure evolution
    and advection. [Round-trip evidence](review-remediation.md#feedback-disposition-2026-11-13)
    checks the saved native velocity against the published fields.
-   The consumer's dry-density inverse underestimates $|w|$ by about 0.55% at
-   `q = 0.01 kg/kg`.
+   `av-layers` (`packages/soaring/src/convergence.ts`) reconstructs $q$ from
+   dewpoint and pressure via Bolton (1980) for the moist inverse (within ~0.05%
+   due to WMO vs. WRF constants), falling back to dry density ($q = 0$,
+   underestimating $|w|$ by about 0.55% at `q = 0.01 kg/kg`) only when dewpoint
+   is missing or yields an invalid mixing ratio.
 3. **10 m gust and flux time support:** The endpoint gust estimate adapts the
    IFS turbulence term with native `PBLH` and a virtual-temperature flux from
    `HFX` and `LH`. It represents boundary-layer turbulence at the valid time.

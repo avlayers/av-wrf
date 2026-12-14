@@ -44,6 +44,34 @@ def _arr(*values: float) -> npt.NDArray[np.float64]:
     return np.array(values, dtype=np.float64)
 
 
+def _consumer_dewpoint_c(spfh_kgkg: float, pressure_pa: float) -> float:
+    """Mirror `av-layers` `dewPointFromSpecificHumidityC` (Bolton 1980)."""
+    r = spfh_kgkg / (1.0 - spfh_kgkg)
+    e_hpa = r * (pressure_pa / 100.0) / (0.622 + r)
+    ln_ratio = math.log(e_hpa / 6.112)
+    return (243.5 * ln_ratio) / (17.67 - ln_ratio)
+
+
+def _consumer_convergence_w_mps(
+    omega_pas: float,
+    pressure_pa: float,
+    temp_k: float,
+    dewpoint_c: float | None,
+) -> float:
+    """Mirror `av-layers/packages/soaring/src/convergence.ts:39-42` inverse."""
+    pressure_hpa = pressure_pa / 100.0
+    q = 0.0
+    if dewpoint_c is not None and math.isfinite(dewpoint_c):
+        e_hpa = 6.112 * math.exp((17.67 * dewpoint_c) / (dewpoint_c + 243.5))
+        if math.isfinite(e_hpa) and 0.0 <= e_hpa < pressure_hpa:
+            r = 0.622 * e_hpa / (pressure_hpa - e_hpa)
+            q = r / (1.0 + r)
+    if omega_pas == 0.0:
+        return 0.0
+    tv_k = temp_k * (1.0 + (1.0 / 0.622 - 1.0) * q)
+    return -omega_pas * 287.05 * tv_k / (pressure_pa * 9.80665)
+
+
 class TestThermo(unittest.TestCase):
     def test_sensible_air_temperature_fixed_300k_and_keepbits_bounds(self) -> None:
         self.assertEqual(WRF_T0_K, 300.0)
@@ -83,11 +111,42 @@ class TestThermo(unittest.TestCase):
         np.testing.assert_allclose(recovered, np.broadcast_to(w, omega.shape), rtol=4e-5)
         np.testing.assert_array_equal(np.sign(recovered), np.sign(np.broadcast_to(w, omega.shape)))
 
-    def test_consumer_dry_inverse_has_documented_moisture_bias(self) -> None:
-        omega = geometric_w_to_omega_vec(_arr(2.0), _arr(85_000.0), _arr(285.0), _arr(0.01))
-        # Existing consumer uses dry density and WMO constants; track the cross-repo mismatch.
-        recovered = -omega * 287.05 * 285.0 / (85_000.0 * 9.80665)
-        np.testing.assert_allclose(recovered / 2.0, _arr(0.9944659240146819), rtol=1e-12)
+    def test_consumer_convergence_inverse_moist_and_dry_fallback_round_trip(self) -> None:
+        # Mirror av-layers/packages/soaring/src/convergence.ts:39-42: moist q from dewpoint
+        # (WMO vs WRF constants ~0.05%) and dry fallback (q=0, ~-0.55% at q=0.01) when
+        # dewpoint is missing or yields an invalid mixing ratio.
+        w_in, p_pa, t_k, q_in = 2.0, 85_000.0, 285.0, 0.01
+        omega = float(geometric_w_to_omega_vec(_arr(w_in), _arr(p_pa), _arr(t_k), _arr(q_in))[0])
+
+        # Moist case: dewpoint reconstructs q via Bolton (1980).
+        td_c = _consumer_dewpoint_c(q_in, p_pa)
+        w_moist = _consumer_convergence_w_mps(omega, p_pa, t_k, td_c)
+        expected_moist_ratio = (
+            (287.05 / 287.0)
+            * (9.81 / 9.80665)
+            * (1.0 + (1.0 / 0.622 - 1.0) * q_in)
+            / (1.0 + (461.6 / 287.0 - 1.0) * q_in)
+        )
+        self.assertAlmostEqual(w_moist / w_in, expected_moist_ratio, places=12)
+        self.assertLess(abs(w_moist / w_in - 1.0), 6e-4)
+
+        # Missing-dewpoint cases (None and NaN) fall back to dry density (q = 0).
+        expected_dry_ratio = 0.9944659240146819
+        for missing_td in (None, float("nan")):
+            w_missing = _consumer_convergence_w_mps(omega, p_pa, t_k, missing_td)
+            self.assertAlmostEqual(w_missing / w_in, expected_dry_ratio, places=12)
+
+        # Dry-fallback case: invalid dewpoint (e_s >= p) yields NaN mixing ratio -> q = 0.
+        w_dry_fallback = _consumer_convergence_w_mps(omega, p_pa, t_k, 100.0)
+        self.assertAlmostEqual(w_dry_fallback / w_in, expected_dry_ratio, places=12)
+
+        # Zero w and negative w preserve sign and magnitude across moist round-trip.
+        omega_neg = float(
+            geometric_w_to_omega_vec(_arr(-3.5), _arr(p_pa), _arr(t_k), _arr(q_in))[0]
+        )
+        w_neg = _consumer_convergence_w_mps(omega_neg, p_pa, t_k, td_c)
+        self.assertAlmostEqual(w_neg / -3.5, expected_moist_ratio, places=12)
+        self.assertEqual(_consumer_convergence_w_mps(0.0, p_pa, t_k, td_c), 0.0)
 
     def test_cloud_overlap_and_surface_relative_boundary(self) -> None:
         fractions = np.array([[0.25, 0.5], [0.5, 0.25], [0.0, 0.5], [0.5, 0.0]], np.float32)
