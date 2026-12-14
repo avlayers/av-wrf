@@ -225,11 +225,14 @@ class ReadyReceipt:
     forcing_profile_id: str
     oci_digest: str
     diagnostics_sha256: str | None = None
+    # Parent run that forced the solve; av-layers labels the run by it. Absent on older receipts.
+    forcing_cycle_utc: str | None = None
 
     def to_doc(self) -> dict[str, object]:
         doc = dataclasses.asdict(self)
-        if self.diagnostics_sha256 is None:
-            del doc["diagnostics_sha256"]
+        for key in ("diagnostics_sha256", "forcing_cycle_utc"):
+            if doc[key] is None:
+                del doc[key]
         return doc
 
     @classmethod
@@ -265,6 +268,7 @@ class ReadyReceipt:
             req_str(doc, "forcing_profile_id"),
             req_str(doc, "oci_digest"),
             digest,
+            req_str(doc, "forcing_cycle_utc") if "forcing_cycle_utc" in doc else None,
         )
 
 
@@ -281,13 +285,24 @@ class DiagnosticsReceipt:
     mean_sensible_flux_wm2: float
     mean_latent_flux_wm2: float
     total_precip_mm: float
-    # Python tree that wrote the fields. A replayed solve keeps its own hash in the RunLock.
+    # Python tree and image that wrote the fields. A replayed solve keeps its own in the RunLock.
     post_producer_sha256: str | None = None
+    post_oci_digest: str | None = None
+    # Published cell-hours whose MYNN Q2 undershoot (-0.01 <= Q2 < 0) was floored to dry air.
+    q2_floored_cells: int | None = None
+
+    def __post_init__(self) -> None:
+        digest = self.post_oci_digest
+        if digest is not None and re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is None:
+            raise ValueError("Invalid post_oci_digest in DiagnosticsReceipt")
+        if self.q2_floored_cells is not None and self.q2_floored_cells < 0:
+            raise ValueError("Negative q2_floored_cells in DiagnosticsReceipt")
 
     def to_doc(self) -> dict[str, object]:
         doc = dataclasses.asdict(self)
-        if self.post_producer_sha256 is None:
-            del doc["post_producer_sha256"]
+        for key in ("post_producer_sha256", "post_oci_digest", "q2_floored_cells"):
+            if doc[key] is None:
+                del doc[key]
         return doc
 
     @classmethod
@@ -308,4 +323,6 @@ class DiagnosticsReceipt:
             req_float(doc, "mean_latent_flux_wm2"),
             req_float(doc, "total_precip_mm"),
             req_str(doc, "post_producer_sha256") if "post_producer_sha256" in doc else None,
+            req_str(doc, "post_oci_digest") if "post_oci_digest" in doc else None,
+            req_int(doc, "q2_floored_cells") if "q2_floored_cells" in doc else None,
         )

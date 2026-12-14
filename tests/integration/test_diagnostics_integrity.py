@@ -192,7 +192,8 @@ def test_legacy_read_and_retained_manifest_recovery_preserve_archived_receipt(
     publication: _Publication,
 ) -> None:
     p = publication
-    legacy = replace(p.ready, diagnostics_sha256=None)
+    # Published before diagnostics_sha256 and forcing_cycle_utc existed.
+    legacy = replace(p.ready, diagnostics_sha256=None, forcing_cycle_utc=None)
     legacy_raw = json_bytes(legacy.to_doc())
     key = _published_key(legacy, "_ready.json")
     _replace_object(p.backend, key, legacy_raw)

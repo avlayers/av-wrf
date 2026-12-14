@@ -230,8 +230,11 @@ run_post() {
   local log="$logs/post.out"
   local wrfout="/scratch/bundle/solve/$product/$(cycle_dir)/$attempt"
   uv run python -m scripts.forecast_select verify-manifest "$bundle"
+  # The image running post, which a solve restored from cache need not share.
+  pass_set_env AV_WRF_OCI_DIGEST
   docker_av "$name" "$log" --network none \
     "${base_mount[@]}" \
+    "${docker_env[@]}" \
     "$image" post --product "$product" --cycle "$cycle" --attempt "$attempt" \
     --wrfout-dir "$wrfout"
   last_json "$log" >/dev/null
