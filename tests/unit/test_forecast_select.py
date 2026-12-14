@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 for path in (ROOT, ROOT / "src"):
@@ -201,6 +202,17 @@ class TestForecastSelect(unittest.TestCase):
         self.assertNotIn("runner=2cpu-linux-arm64", images)
         self.assertIn("push: false", images)
         self.assertIn("docker push", images)
+
+    def test_workflow_run_name_includes_product_and_optional_cycle(self) -> None:
+        workflow = yaml.safe_load((_WORKFLOWS / "forecast.yml").read_text(encoding="utf-8"))
+        self.assertIsInstance(workflow, dict)
+        assert isinstance(workflow, dict)
+        self.assertEqual(workflow["name"], "forecast")
+        self.assertEqual(
+            workflow["run-name"],
+            "${{ inputs.cycle && format('forecast {0} {1}', inputs.product_id, inputs.cycle)"
+            " || format('forecast {0}', inputs.product_id) }}",
+        )
 
     def test_pending_filters_a_durable_receipt(self) -> None:
         job = self._select(self.trigger)

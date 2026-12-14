@@ -1,4 +1,5 @@
 name: forecast
+run-name: ${{ inputs.cycle && format('forecast {0} {1}', inputs.product_id, inputs.cycle) || format('forecast {0}', inputs.product_id) }}
 
 # No GitHub cron: GitHub started scheduled runs hours late. av-clock dispatches
 # each scheduled operation in config/operations/forecasts.yaml with an explicit
