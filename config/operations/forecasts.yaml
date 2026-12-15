@@ -29,10 +29,11 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # A fixed-step c8g solve took 1h34m; re-plan from the first adaptive run.
-    estimate_minutes: 240
-    # Prepare jobs took 26 to 38 min against a former 45-min cap.
-    prepare_minutes: 60
+    # Adaptive 24h (30h integration) c8g/c9g solves took 66.5 to 71.5 min
+    # (72 to 79 min job total); 36h (42h integration, +40%) projects ~105 min.
+    estimate_minutes: 150
+    # 24h prepare took 25 to 38 min; +39% RRFS hours (f000..f042) projects ~36 to 53 min.
+    prepare_minutes: 75
     families:
       - c8g.8xlarge
       - c9g.8xlarge

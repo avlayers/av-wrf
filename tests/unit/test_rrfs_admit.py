@@ -114,14 +114,14 @@ def _admit(path: Path, messages: list[dict[str, object]], fhr: int = 0) -> str:
     return digest
 
 
-def test_product_is_one_domain_and_requests_thirty_one_hours() -> None:
+def test_product_is_one_domain_and_requests_forty_three_hours() -> None:
     bundle = _bundle()
     window = resolve_cycle_window(bundle.product, bundle.output, "2026-11-17T12:00:00Z")
     _, _, hours = resolve_forcing_window(window, bundle.primary_source, domain=bundle.domain)
     assert find_forcing_recipe(bundle.primary_source) is RRFS
     assert bundle.primary_source.profile_id == bundle.product.candidate_source_profile
     assert bundle.product.enforce_local_deadline is False
-    assert hours == tuple(range(31))
+    assert hours == tuple(range(43))
     assert not nesting_active(bundle.domain, bundle.primary_source.grid_spacing_deg)
     run = next(
         item
