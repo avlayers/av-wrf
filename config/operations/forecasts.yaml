@@ -31,7 +31,8 @@ runs:
     notify: true
     # Adaptive 24h (30h integration) c8g/c9g solves took 66.5 to 71.5 min
     # (72 to 79 min job total); 36h (42h integration, +40%) projects ~105 min.
-    estimate_minutes: 150
+    # Keep 240 min (360 min cap) until 36h solves are measured in production.
+    estimate_minutes: 240
     # 24h prepare took 25 to 38 min; +39% RRFS hours (f000..f042) projects ~36 to 53 min.
     prepare_minutes: 75
     families:
