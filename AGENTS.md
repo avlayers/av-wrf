@@ -70,3 +70,7 @@ its space.
   in field names and types such as `PubMass3D`.
 - **Leave schemas and standard specs in code.** Link to the owning module or
   upstream specification rather than restating field bounds in Markdown.
+
+## Review
+
+Review every plan and pull request through the [review lenses](https://github.com/avlayers/av-layers/blob/main/docs/review.md) in `av-layers`, which own the lenses, routing, stages, conflict order, and owner decisions.
