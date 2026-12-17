@@ -308,11 +308,20 @@ def test_receipt_names_the_forcing_cycle_and_diagnostics_the_post_image(tmp_path
     raw = store.get_bytes(f"{published_cycle_prefix(receipt.model_id, part)}/_diagnostics.json")
     assert raw is not None
     stored = DiagnosticsReceipt.from_doc(json.loads(raw))
-    assert (stored.post_oci_digest, stored.q2_floored_cells) == ("sha256:" + "c" * 64, 0)
+    assert (stored.post_oci_digest, stored.q2_floored_cells, stored.q2_clamped_cells) == (
+        "sha256:" + "c" * 64,
+        0,
+        0,
+    )
     with pytest.raises(ValueError, match="post_oci_digest"):
         dataclasses.replace(stored, post_oci_digest="latest")
-    older = dataclasses.replace(stored, post_oci_digest=None, q2_floored_cells=None)
+    older = dataclasses.replace(
+        stored, post_oci_digest=None, q2_floored_cells=None, q2_clamped_cells=None
+    )
     assert _same_diagnostics_physics(json_bytes(older.to_doc()), raw)
     assert not _same_diagnostics_physics(
         json_bytes(dataclasses.replace(stored, q2_floored_cells=1).to_doc()), raw
+    )
+    assert not _same_diagnostics_physics(
+        json_bytes(dataclasses.replace(stored, q2_clamped_cells=1).to_doc()), raw
     )

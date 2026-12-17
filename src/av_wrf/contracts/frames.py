@@ -89,6 +89,7 @@ class NormalizedWrfFrame:
     max_dz_m: float
     min_bl_levels_2km: int
     max_cfl: float
+    q2_clamped_cells: int = 0
 
 
 __all__ = ["NormalizedWrfFrame", "RawWrfBaselineInput", "RawWrfStepInput"]
