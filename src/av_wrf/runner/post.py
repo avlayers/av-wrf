@@ -58,7 +58,7 @@ type _StreamResult = tuple[
     list[tuple[str, str]],
     tuple[float, float, float, float],
     list[float],
-    int,
+    tuple[int, int],
 ]
 
 
@@ -121,7 +121,7 @@ def _stream_staged_frames(
     digests: list[tuple[str, str]] = []
     dps_series: list[float] = []
     sh_wh, lh_wh, total_h, pr_tot, max_cfl = 0.0, 0.0, 0.0, 0.0, 0.0
-    q2_floored = 0
+    q2_floored, q2_clamped = 0, 0
     prev_psfc: Sequence[float] = crop_sponge_2d(f000_step.psfc_pa, b.domain.bdy_trim_cells).buf
     steps = iter(lead_steps)
     scheduled = zip(window.valid_times_utc, starts_s, valid_s, strict=True)
@@ -135,6 +135,7 @@ def _stream_staged_frames(
             raise ValueError(f"WRF HGT changed since f000 at {expected_time}")
         frame, base = post_frame(base, raw_step, b.domain, b.science, lead_h=window.lead_hours[i])
         q2_floored += _floored_q2_cells(raw_step, b.domain.bdy_trim_cells)
+        q2_clamped += frame.q2_clamped_cells
         if (frame.window_start_unix_s, frame.window_end_unix_s) != (start_s, end_s):
             raise ValueError(f"Unexpected accumulation window for {expected_time}")
         max_cfl = max(max_cfl, validate_frame_columns(frame, b.domain))
@@ -159,7 +160,7 @@ def _stream_staged_frames(
         for rel, data in sorted(coords.items())
     )
     stats = (sh_wh / total_h, lh_wh / total_h, pr_tot, max_cfl)
-    return digests, stats, dps_series, q2_floored
+    return digests, stats, dps_series, (q2_floored, q2_clamped)
 
 
 def _same_diagnostics_physics(existing_raw: bytes, candidate_raw: bytes) -> bool:
@@ -171,9 +172,10 @@ def _same_diagnostics_physics(existing_raw: bytes, candidate_raw: bytes) -> bool
         doc.pop("post_producer_sha256", None)
         doc.pop("post_oci_digest", None)
     # A count written by an older tree is absent, not zero.
-    if "q2_floored_cells" not in o or "q2_floored_cells" not in n:
-        o.pop("q2_floored_cells", None)
-        n.pop("q2_floored_cells", None)
+    for key in ("q2_floored_cells", "q2_clamped_cells"):
+        if key not in o or key not in n:
+            o.pop(key, None)
+            n.pop(key, None)
     return o == n
 
 
@@ -188,7 +190,7 @@ def _stage_diagnostics_and_manifest(
     execution_mode: str,
     post_oci_digest: str | None,
 ) -> bytes:
-    shard_digests, (sh_m, lh_m, pr_tot, max_cfl), dps, q2_floored = streamed
+    shard_digests, (sh_m, lh_m, pr_tot, max_cfl), dps, (q2_floored, q2_clamped) = streamed
     diag = DiagnosticsReceipt(
         lk.model_id,
         lk.cycle_partition,
@@ -202,6 +204,7 @@ def _stage_diagnostics_and_manifest(
         producer_sha256(),
         post_oci_digest,
         q2_floored,
+        q2_clamped,
     )
     diag_sha = put_idempotent(
         store,

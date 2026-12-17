@@ -85,7 +85,7 @@ def _post_surface_slabs(
     trim: int,
     sc: ScienceProfile,
     shared_2d: SharedSurface,
-) -> dict[str, PubMass2D]:
+) -> tuple[dict[str, PubMass2D], int]:
     _, psfc, ca, sa = shared_2d
     ny, nx = psfc.shape
     t2_s = groom_2d(crop2_f64(raw.t2_k, trim, "T2"), 15)
@@ -97,7 +97,7 @@ def _post_surface_slabs(
     if bool(np.any(q2_raw < MIN_DIAGNOSTIC_Q2_KGKG)):
         raise ValueError("Large negative Q2 encountered in post_frame")
     q2 = mixing_ratio_to_spfh_vec(q2_raw)
-    sp2 = clamp_spfh_2m_vec(q2, t2, psfc)
+    sp2, q2_clamped = clamp_spfh_2m_vec(q2, t2, psfc)
     sh, lh, pr = _surface_accum_rates(prev, curr, sc.bucket_mm)
     u10g = crop2_f64(raw.u10_grid_mps, trim, "U10")
     v10g = crop2_f64(raw.v10_grid_mps, trim, "V10")
@@ -128,12 +128,13 @@ def _post_surface_slabs(
         ("v_10m_earth_mps", groom_f32_buf(ve, 15)),
         ("gust_10m_mps", groom_f32_buf(gust, 15)),
     )
-    return {
+    slabs = {
         "temp_2m_k": t2_s,
         "pbl_height_m": groom_2d(pblh, 15),
         "cape_jkg": groom_2d(cape, 15),
         **{nm: PubMass2D(Slab2DF32(ny=ny, nx=nx, buf=b)) for nm, b in pairs},
     }
+    return slabs, q2_clamped
 
 
 def post_frame(
@@ -164,7 +165,7 @@ def post_frame(
         raw, domain, science, shared_2d, lead_h=lead_h
     )
     next_base = _crop_accum_baseline(raw, trim)
-    f2d = _post_surface_slabs(prev, next_base, raw, trim, science, shared_2d)
+    f2d, q2_clamped = _post_surface_slabs(prev, next_base, raw, trim, science, shared_2d)
     frame = NormalizedWrfFrame(
         raw.valid_time_utc,
         prev.valid_time_unix_s,
@@ -175,6 +176,7 @@ def post_frame(
         max_dz,
         min_bl,
         max_cfl,
+        q2_clamped,
     )
     return frame, next_base
 

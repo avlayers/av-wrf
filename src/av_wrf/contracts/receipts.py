@@ -290,17 +290,28 @@ class DiagnosticsReceipt:
     post_oci_digest: str | None = None
     # Published cell-hours whose MYNN Q2 undershoot (-0.01 <= Q2 < 0) was floored to dry air.
     q2_floored_cells: int | None = None
+    # Published cell-hours whose 2 m specific humidity exceeded Bolton liquid saturation.
+    q2_clamped_cells: int | None = None
 
     def __post_init__(self) -> None:
         digest = self.post_oci_digest
         if digest is not None and re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is None:
             raise ValueError("Invalid post_oci_digest in DiagnosticsReceipt")
-        if self.q2_floored_cells is not None and self.q2_floored_cells < 0:
-            raise ValueError("Negative q2_floored_cells in DiagnosticsReceipt")
+        for key, val in (
+            ("q2_floored_cells", self.q2_floored_cells),
+            ("q2_clamped_cells", self.q2_clamped_cells),
+        ):
+            if val is not None and (isinstance(val, bool) or not isinstance(val, int) or val < 0):
+                raise ValueError(f"Expected non-negative int for '{key}' in DiagnosticsReceipt")
 
     def to_doc(self) -> dict[str, object]:
         doc = dataclasses.asdict(self)
-        for key in ("post_producer_sha256", "post_oci_digest", "q2_floored_cells"):
+        for key in (
+            "post_producer_sha256",
+            "post_oci_digest",
+            "q2_floored_cells",
+            "q2_clamped_cells",
+        ):
             if doc[key] is None:
                 del doc[key]
         return doc
@@ -325,4 +336,5 @@ class DiagnosticsReceipt:
             req_str(doc, "post_producer_sha256") if "post_producer_sha256" in doc else None,
             req_str(doc, "post_oci_digest") if "post_oci_digest" in doc else None,
             req_int(doc, "q2_floored_cells") if "q2_floored_cells" in doc else None,
+            req_int(doc, "q2_clamped_cells") if "q2_clamped_cells" in doc else None,
         )

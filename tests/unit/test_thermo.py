@@ -195,7 +195,9 @@ class TestThermo(unittest.TestCase):
 
     def test_bolton_q2_clamp(self) -> None:
         t2_k, psfc = 268.15, 80_000.0
-        clamped = groom_f32_buf(clamp_spfh_2m_vec(_arr(0.0040), _arr(t2_k), _arr(psfc)), 15)[0]
+        clamped_arr, count = clamp_spfh_2m_vec(_arr(0.0040), _arr(t2_k), _arr(psfc))
+        self.assertEqual(count, 1)
+        clamped = groom_f32_buf(clamped_arr, 15)[0]
         r = clamped / (1.0 - clamped)
         e_hpa = (psfc / 100.0) * r / (0.622 + r)
         es_hpa = 6.112 * math.exp((17.67 * -5.0) / (-5.0 + 243.5))
@@ -205,9 +207,37 @@ class TestThermo(unittest.TestCase):
         t2_k = 333.0
         es_pa = 611.2 * math.exp(17.67 * (t2_k - 273.15) / (t2_k - 29.65))
         psfc = 1.005 * es_pa
-        clamped = clamp_spfh_2m_vec(_arr(0.999), _arr(t2_k), _arr(psfc))[0]
+        clamped_arr, count = clamp_spfh_2m_vec(_arr(0.999), _arr(t2_k), _arr(psfc))
+        self.assertEqual(count, 1)
+        clamped = clamped_arr[0]
         e_pa = psfc * clamped / (0.622 + 0.378 * clamped)
         self.assertLess(e_pa, es_pa)
+
+    def test_bolton_q2_clamp_counts_only_supersaturated_cells(self) -> None:
+        t2 = _arr(288.15, 288.15, 288.15, 288.15)
+        psfc = _arr(100_000.0, 100_000.0, 100_000.0, 100_000.0)
+        sub_q = _arr(0.0, 0.002, 0.005, 0.008)
+        sub_out, sub_count = clamp_spfh_2m_vec(sub_q, t2, psfc)
+        self.assertEqual(sub_count, 0)
+        np.testing.assert_array_equal(sub_out, sub_q)
+
+        mixed_q = _arr(-0.002, 0.005, 0.050, 0.080)
+        mixed_out, mixed_count = clamp_spfh_2m_vec(mixed_q, t2, psfc)
+        self.assertEqual(mixed_count, 2)
+        self.assertEqual(mixed_out[0], 0.0)
+        self.assertEqual(mixed_out[1], 0.005)
+        self.assertLess(mixed_out[2], mixed_q[2])
+        self.assertLess(mixed_out[3], mixed_q[3])
+
+        # Exact q == q_cap boundary is idempotent and not counted as clamped.
+        reclamped, reclamped_count = clamp_spfh_2m_vec(mixed_out, t2, psfc)
+        self.assertEqual(reclamped_count, 0)
+        np.testing.assert_array_equal(reclamped, mixed_out)
+
+        # NaN input is not counted as supersaturated and propagates as NaN.
+        nan_out, nan_count = clamp_spfh_2m_vec(_arr(float("nan")), _arr(288.15), _arr(100_000.0))
+        self.assertEqual(nan_count, 0)
+        self.assertTrue(math.isnan(nan_out[0]))
 
     def test_mslp_plateau_and_signed_height(self) -> None:
         mslp = afwa_mslp_vec(

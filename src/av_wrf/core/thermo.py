@@ -109,13 +109,13 @@ def clamp_spfh_2m_vec(
     spfh_2m_kgkg: npt.NDArray[np.float64],
     t2_k: npt.NDArray[np.float64],
     psfc_pa: npt.NDArray[np.float64],
-) -> npt.NDArray[np.float64]:
-    """Vectorized Bolton (1980) 2 m liquid-saturation cap."""
+) -> tuple[npt.NDArray[np.float64], int]:
+    """Vectorized Bolton (1980) 2 m liquid-saturation cap and clipped-cell count."""
     q = np.maximum(0.0, spfh_2m_kgkg)
     es_pa = 611.2 * np.exp((17.67 * (t2_k - ZERO_CELSIUS_K)) / np.maximum(1.0, t2_k - 29.65))
     es_pa = np.minimum(es_pa, psfc_pa)
-    q_sat = _spfh_from_vapor_pressure(es_pa, psfc_pa)
-    return np.minimum(q, q_sat * (1.0 - 2.0**-14))
+    q_cap = _spfh_from_vapor_pressure(es_pa, psfc_pa) * (1.0 - 2.0**-14)
+    return np.minimum(q, q_cap), int(np.count_nonzero(q > q_cap))
 
 
 def _spfh_from_vapor_pressure(
