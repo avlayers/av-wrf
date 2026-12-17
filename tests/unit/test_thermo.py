@@ -229,6 +229,16 @@ class TestThermo(unittest.TestCase):
         self.assertLess(mixed_out[2], mixed_q[2])
         self.assertLess(mixed_out[3], mixed_q[3])
 
+        # Exact q == q_cap boundary is idempotent and not counted as clamped.
+        reclamped, reclamped_count = clamp_spfh_2m_vec(mixed_out, t2, psfc)
+        self.assertEqual(reclamped_count, 0)
+        np.testing.assert_array_equal(reclamped, mixed_out)
+
+        # NaN input is not counted as supersaturated and propagates as NaN.
+        nan_out, nan_count = clamp_spfh_2m_vec(_arr(float("nan")), _arr(288.15), _arr(100_000.0))
+        self.assertEqual(nan_count, 0)
+        self.assertTrue(math.isnan(nan_out[0]))
+
     def test_mslp_plateau_and_signed_height(self) -> None:
         mslp = afwa_mslp_vec(
             _arr(100_000, 85_000, 85_000, 70_000, 70_000, 105_000, 105_000),

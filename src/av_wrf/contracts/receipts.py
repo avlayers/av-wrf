@@ -301,8 +301,8 @@ class DiagnosticsReceipt:
             ("q2_floored_cells", self.q2_floored_cells),
             ("q2_clamped_cells", self.q2_clamped_cells),
         ):
-            if val is not None and val < 0:
-                raise ValueError(f"Negative {key} in DiagnosticsReceipt")
+            if val is not None and (isinstance(val, bool) or not isinstance(val, int) or val < 0):
+                raise ValueError(f"Expected non-negative int for '{key}' in DiagnosticsReceipt")
 
     def to_doc(self) -> dict[str, object]:
         doc = dataclasses.asdict(self)

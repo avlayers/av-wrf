@@ -1,6 +1,7 @@
 """Forecast diagnostics preserve measured values and legacy receipt readability."""
 
 import dataclasses
+from typing import cast
 
 import pytest
 
@@ -34,5 +35,9 @@ def test_diagnostics_omit_unmeasured_timesteps_and_read_legacy_receipts() -> Non
 
     counted = dataclasses.replace(receipt, q2_floored_cells=0, q2_clamped_cells=3)
     assert DiagnosticsReceipt.from_doc(counted.to_doc()) == counted
-    with pytest.raises(ValueError, match="q2_clamped_cells"):
-        dataclasses.replace(receipt, q2_clamped_cells=-1)
+    for bad in (-1, True, 1.5, float("nan")):
+        bad_int = cast(int, bad)
+        with pytest.raises(ValueError, match="q2_floored_cells"):
+            dataclasses.replace(receipt, q2_floored_cells=bad_int)
+        with pytest.raises(ValueError, match="q2_clamped_cells"):
+            dataclasses.replace(receipt, q2_clamped_cells=bad_int)
