@@ -29,10 +29,10 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # Adaptive 24h (30h integration) c8g/c9g solves took 66.5 to 71.5 min
-    # (72 to 79 min job total); 36h (42h integration, +40%) projects ~105 min.
-    # Keep 240 min (360 min cap) until 36h solves are measured in production.
-    estimate_minutes: 240
+    # Production 36h (42h integration) c8g.8xlarge spot solves took 96.3 to 102.8 min
+    # (106.7 to 113.9 min job total; runs 49494769543, 49750610822, 50008252041).
+    # 160 min sets a 240 min job cap (225 min native), >2x slowest job for fallback.
+    estimate_minutes: 160
     # 24h prepare took 25 to 38 min; +39% RRFS hours (f000..f042) projects ~36 to 53 min.
     prepare_minutes: 75
     families:
