@@ -222,7 +222,7 @@ jobs:
       github.ref == 'refs/heads/main' && needs.mirror.result == 'success'
       && needs.gate.outputs.count != '0'
     runs-on: >-
-      runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=120gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
+      runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=200gb:gp3/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
     timeout-minutes: ${{ matrix.run.prepare_minutes }}
     defaults:
       run:
@@ -418,7 +418,7 @@ jobs:
     environment: forecast
     runs-on: >-
       runs-on=${{ github.run_id }}/family=m8g.large+m9g.large+m7g.large+t4g.large/volume=${{ matrix.run.volume }}/spot=true/image=ubuntu24-full-arm64/extras=s3-cache+ecr-cache
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash

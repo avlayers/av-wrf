@@ -10,7 +10,7 @@ runs:
     # Prepare jobs took 20 to 36 min. On 2 Dec DWD served about half the usual
     # rate and the former 45-min cap cancelled the 00Z cycle mid-download.
     prepare_minutes: 90
-    # 32 vCPU solves took 119 to 137 min. 64 ranks, as for NZ (1.5x faster
+    # 24-rank solves took 119 to 137 min. 64 ranks, as for NZ (1.5x faster
     # there for about the same cost), lands it earlier; 240 stays until measured.
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
@@ -31,11 +31,11 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # 36h (42h integration) solves on 32 vCPU took 96.3 to 102.8 min (106.7 to
-    # 113.9 min job total). 72h (78h integration) projects ~200 min on 32 vCPU,
+    # 36h (42h integration) solves on 24 ranks took 96.3 to 102.8 min (106.7 to
+    # 113.9 min job total). 72h (78h integration) projects ~200 min on 24 ranks,
     # landing near the 08:30 ET deadline, so it solves on 64 ranks like NZ
     # (1.5x faster there for about the same cost): ~140 to 155 min expected.
-    # 220 min sets a 330 min job cap, ~1.6x the 32-vCPU projection.
+    # 220 min sets a 330 min job cap, ~1.6x the 24-rank projection.
     estimate_minutes: 220
     # 36h prepare took 35 to 38 min; f000..f078 is +84% RRFS hours (~65 to 70 min).
     prepare_minutes: 120
