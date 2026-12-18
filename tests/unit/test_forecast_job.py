@@ -61,7 +61,7 @@ class TestSolverFamilies(unittest.TestCase):
             self.assertLess(len(label), 256)
             self.assertIn(f"/cpu={target.vcpus}/image=ubuntu24-full-arm64/", label)
             self.assertIn("spot=true", label)
-        self.assertEqual(sizes, {8, 16})
+        self.assertEqual(sizes, {16})
 
     def test_ten_utc_run_is_scheduled_and_notifies(self) -> None:
         target = next(

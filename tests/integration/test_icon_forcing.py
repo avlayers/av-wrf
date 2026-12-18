@@ -250,11 +250,11 @@ class TestIconForcing(TestCase):
         bundle = bundle_for_recipe(CONFIG, ICON_GLOBAL)
         cycle = datetime(2026, 12, 1, 6, tzinfo=UTC)
         _, _, hours = validate_bundle(bundle, publish_origin_utc="20261201/12")
-        self.assertEqual(hours[-1], 48)
-        ICON_GLOBAL.check_window(bundle.primary_source, bundle.domain, cycle, (0, 54))
+        self.assertEqual(hours[-1], 72)
+        ICON_GLOBAL.check_window(bundle.primary_source, bundle.domain, cycle, (0, 78))
         with self.assertRaisesRegex(ValueError, "icon requires 78 metgrid levels"):
             source = replace(bundle.primary_source, metgrid_levels=121)
-            ICON_GLOBAL.check_window(source, bundle.domain, cycle, (0, 54))
+            ICON_GLOBAL.check_window(source, bundle.domain, cycle, (0, 78))
         keys = ICON_GLOBAL.file_keys(cycle, (0, 3))["3"]
         self.assertEqual(len(set(keys)), 5 * 77 + 78 + 4 + 10 + 16)
         prefix, suffix = "m/icon/p/", "/r/2026-12-01T06%3A00/s/PT003H00M.grib2"
