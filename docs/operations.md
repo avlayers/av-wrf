@@ -30,9 +30,9 @@ fails the job; the next attempt downloads again. There is no in-job sleep.
 The heavy runner is not requested until prepare succeeds.
 
 The solver label lists the EBS Graviton4 and Graviton5 types `c8g`, `c9g`,
-`m8g`, `m9g`, and `r8g` at one size per operation: `8xlarge` with `cpu=32`,
-or `16xlarge` with `cpu=64` for the 1.5 km two-domain product, whose first
-32-rank solve took 249 minutes. The image is `image=ubuntu24-full-arm64`.
+`m8g`, `m9g`, and `r8g` at `16xlarge` with `cpu=64` and 64 ranks. The 1.5 km
+two-domain product solved 1.5x faster there than on 32 ranks for about the
+same cost. The image is `image=ubuntu24-full-arm64`.
 `spot=true` is price-capacity-optimized. List order is the on-demand
 fallback, starting at `c8g`. The
 published solver image is `armv8.2-a+fp16+dotprod`, which those CPUs

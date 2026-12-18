@@ -10,15 +10,17 @@ runs:
     # Prepare jobs took 20 to 36 min. On 2 Dec DWD served about half the usual
     # rate and the former 45-min cap cancelled the 00Z cycle mid-download.
     prepare_minutes: 90
+    # 24-rank solves took 119 to 137 min. 64 ranks, as for NZ (1.5x faster
+    # there for about the same cost), lands it earlier; 240 stays until measured.
     # On-demand fallback order. Spot uses price-capacity-optimized.
     families:
-      - c8g.8xlarge
-      - c9g.8xlarge
-      - m8g.8xlarge
-      - m9g.8xlarge
-      - r8g.8xlarge
-    vcpus: 32
-    mpi_ranks: 24
+      - c8g.16xlarge
+      - c9g.16xlarge
+      - m8g.16xlarge
+      - m9g.16xlarge
+      - r8g.16xlarge
+    vcpus: 64
+    mpi_ranks: 64
     volume: 200gb:gp3:750mbs:4000iops
     spot: true
     image_name: av-wrf-solver
@@ -29,23 +31,26 @@ runs:
     schedule_cron_utc: "00 10 * * *"
     scheduled: true
     notify: true
-    # Production 36h (42h integration) c8g.8xlarge spot solves took 96.3 to 102.8 min
-    # (106.7 to 113.9 min job total; runs 49494769543, 49750610822, 50008252041).
-    # 160 min sets a 240 min job cap (225 min native), >2x slowest job for fallback.
-    estimate_minutes: 160
-    # 24h prepare took 25 to 38 min; +39% RRFS hours (f000..f042) projects ~36 to 53 min.
-    prepare_minutes: 75
+    # 36h (42h integration) solves on 24 ranks took 96.3 to 102.8 min (106.7 to
+    # 113.9 min job total). 72h (78h integration) projects ~200 min on 24 ranks,
+    # landing near the 08:30 ET deadline, so it solves on 64 ranks like NZ
+    # (1.5x faster there for about the same cost): ~140 to 155 min expected.
+    # 220 min sets a 330 min job cap, ~1.6x the 24-rank projection.
+    estimate_minutes: 220
+    # 36h prepare took 35 to 38 min; f000..f078 is +84% RRFS hours (~65 to 70 min).
+    prepare_minutes: 120
     families:
-      - c8g.8xlarge
-      - c9g.8xlarge
-      - m8g.8xlarge
-      - m9g.8xlarge
-      - r8g.8xlarge
-    vcpus: 32
-    mpi_ranks: 24
+      - c8g.16xlarge
+      - c9g.16xlarge
+      - m8g.16xlarge
+      - m9g.16xlarge
+      - r8g.16xlarge
+    vcpus: 64
+    mpi_ranks: 64
     # Restore holds the wrfout archive and the extracted bundle together.
-    # The solved bundle peaked near 150 GiB.
-    volume: 400gb:gp3:750mbs:4000iops
+    # The 36h bundle was 129 GB (59 GB compressed); 72h projects ~235 GB
+    # (~110 GB compressed), ~345 GB at once, so 600 GB keeps headroom.
+    volume: 600gb:gp3:750mbs:4000iops
     spot: true
     image_name: av-wrf-solver
     consumer_repository: avlayers/av-layers
@@ -56,8 +61,9 @@ runs:
     schedule_cron_utc: "45 09 * * *"
     scheduled: true
     notify: true
-    # The solve took 249 min on 32 ranks and 166 min on 64.
-    estimate_minutes: 200
+    # The 48h solve took 249 min on 32 ranks and 154 to 179 min on 64. 72h
+    # (78h integration) projects ~225 to 260 min; 260 sets a 390 min job cap.
+    estimate_minutes: 260
     # The global mesh is about 27 GB of native objects for one cycle.
     prepare_minutes: 150
     families:
