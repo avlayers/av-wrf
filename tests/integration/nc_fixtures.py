@@ -41,3 +41,25 @@ def populate_3d_nc_vars(
     ds.createVariable("W", "f4", ("Time", "bottom_top_stag", "south_north", "west_east"))[:] = 0.1
     ds.createVariable("U", "f4", ("Time", "bottom_top", "south_north", "west_east_stag"))[:] = 5.0
     ds.createVariable("V", "f4", ("Time", "bottom_top", "south_north_stag", "west_east"))[:] = 2.0
+
+
+def default_2d_nc_vals(achfx: float) -> dict[str, float]:
+    return {
+        "HGT": 1200.0,
+        "PSFC": 88_000.0,
+        "T2": 295.0,
+        "Q2": 0.007,
+        "U10": 4.0,
+        "V10": 1.5,
+        "HFX": -20.0,
+        "LH": 5.0,
+        "UST": 0.4,
+        "PBLH": 1800.0,
+        "ACHFX": achfx,
+        "ACLHF": achfx * 0.25,
+        "RAINC": 0.0,
+        "RAINNC": 1.2,
+        "AFWA_CAPE": 90.0,
+        "AFWA_VIS": 20_000.0,
+        "SWDOWN": 620.0,
+    }

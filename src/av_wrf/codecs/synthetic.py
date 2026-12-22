@@ -118,6 +118,7 @@ def build_synthetic_wrf_step(
         ustar_mps=c2(0.42),
         pblh_m=c2(1900.0),
         afwa_cape_jkg=c2(320.0),
+        afwa_vis_m=c2(20_000.0),
         achfx_j_m2=c2(float(lead_hour) * 240.0 * 3600.0),
         aclhf_j_m2=c2(float(lead_hour) * 80.0 * 3600.0),
         rainc_mm=c2(0.0),

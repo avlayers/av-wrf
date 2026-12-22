@@ -1,4 +1,4 @@
-"""Canonical 22-field wrf-zarr-v3 specification, coordinates, and admission bounds.
+"""Canonical 23-field wrf-zarr-v3 specification, coordinates, and admission bounds.
 
 Assumptions & Provenance Declarations (required by av-layers methods.ts):
 - `MOISTURE_SOURCE_OF_TRUTH = "spfh_kgkg"`: model-level RH is omitted because consumer
@@ -113,6 +113,7 @@ WRF_ZARR_V3_FIELDS: tuple[ZarrFieldSpec, ...] = (
     ZarrFieldSpec("cape_jkg", _T2D, "J/kg", "auxSurface.capeJkg", "instant", 15),
     ZarrFieldSpec("cloud_total_pct", _T2D, "%", "auxSurface.cloudTotalPct", "instant", 15),
     ZarrFieldSpec("cloud_low_pct", _T2D, "%", "auxSurface.cloudLowPct", "instant", 15),
+    ZarrFieldSpec("visibility_m", _T2D, "m", "auxSurface.visibilityM", "instant", 15),
     ZarrFieldSpec("pressure_pa", _T3D, "Pa", "pressurePa", "instant", 17),
     ZarrFieldSpec("height_msl_m", _T3D, "m", "hgtM", "instant", 17),
     ZarrFieldSpec("temp_k", _T3D, "K", "tempK", "instant", 15),

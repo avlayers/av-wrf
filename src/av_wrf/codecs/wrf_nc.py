@@ -132,21 +132,14 @@ def read_wrfout_baseline_nc(
         _verify_surface_shortwave(
             v, nc_path, time_index, (ny, nx), science, required=require_surface_shortwave
         )
-        s2 = {
-            k: _r2_nc(v, nc_path, k, time_index, ny, nx)
+        hgt, psfc, achfx, aclhf, rainc, rainnc = (
+            _r2_nc(v, nc_path, k, time_index, ny, nx)
             for k in ("HGT", "PSFC", "ACHFX", "ACLHF", "RAINC", "RAINNC")
-        }
+        )
+        i_rc = _ri_nc(v, nc_path, "I_RAINC", time_index, ny, nx)
+        i_rn = _ri_nc(v, nc_path, "I_RAINNC", time_index, ny, nx)
         return RawWrfBaselineInput(
-            iso_utc,
-            unix_s,
-            s2["HGT"],
-            s2["PSFC"],
-            s2["ACHFX"],
-            s2["ACLHF"],
-            s2["RAINC"],
-            _ri_nc(v, nc_path, "I_RAINC", time_index, ny, nx),
-            s2["RAINNC"],
-            _ri_nc(v, nc_path, "I_RAINNC", time_index, ny, nx),
+            iso_utc, unix_s, hgt, psfc, achfx, aclhf, rainc, i_rc, rainnc, i_rn
         )
 
 
@@ -208,9 +201,11 @@ def _read_2d_fields(
 ) -> tuple[dict[str, CompMass2D], CompMass2D | None, CompBucket2D, CompBucket2D]:
     if "AFWA_CAPE_MU" not in v:
         raise ValueError(
-            f"Missing required 'AFWA_CAPE_MU' in {nc_path} (enable afwa_buoy_opt=1; "
-            "silent fallback to surface AFWA_CAPE is forbidden)"
+            f"Missing required 'AFWA_CAPE_MU' in {nc_path} "
+            "(enable afwa_buoy_opt=1; silent fallback to surface AFWA_CAPE is forbidden)"
         )
+    if "AFWA_VIS" not in v:
+        raise ValueError(f"Missing required 'AFWA_VIS' in {nc_path} (enable afwa_vis_opt=1)")
     afwa_mslp = _r2_nc(v, nc_path, "AFWA_MSLP", t_i, ny, nx) if "AFWA_MSLP" in v else None
     keys = (
         "HGT",
@@ -230,14 +225,14 @@ def _read_2d_fields(
         "RAINC",
         "RAINNC",
         "AFWA_CAPE_MU",
+        "AFWA_VIS",
     )
     s2 = {k: _r2_nc(v, nc_path, k, t_i, ny, nx) for k in keys}
-    return (
-        s2,
-        afwa_mslp,
+    i_rc, i_rn = (
         _ri_nc(v, nc_path, "I_RAINC", t_i, ny, nx),
         _ri_nc(v, nc_path, "I_RAINNC", t_i, ny, nx),
     )
+    return s2, afwa_mslp, i_rc, i_rn
 
 
 def _assemble_step_from_vars(
@@ -268,6 +263,7 @@ def _assemble_step_from_vars(
         s2["UST"],
         s2["PBLH"],
         s2["AFWA_CAPE_MU"],
+        s2["AFWA_VIS"],
         s2["ACHFX"],
         s2["ACLHF"],
         s2["RAINC"],

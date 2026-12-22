@@ -59,6 +59,7 @@ Source: [`zarr_schema.py`](../src/av_wrf/contracts/zarr_schema.py) and [`wrf-zar
 | `cape_jkg` | `(time, y, x)` | `J/kg` | `auxSurface.capeJkg` | `instant` | `15` |
 | `cloud_total_pct` | `(time, y, x)` | `%` | `auxSurface.cloudTotalPct` | `instant` | `15` |
 | `cloud_low_pct` | `(time, y, x)` | `%` | `auxSurface.cloudLowPct` | `instant` | `15` |
+| `visibility_m` | `(time, y, x)` | `m` | `auxSurface.visibilityM` | `instant` | `15` |
 | `pressure_pa` | `(time, level, y, x)` | `Pa` | `pressurePa` | `instant` | `17` |
 | `height_msl_m` | `(time, level, y, x)` | `m` | `hgtM` | `instant` | `17` |
 | `temp_k` | `(time, level, y, x)` | `K` | `tempK` | `instant` | `15` |

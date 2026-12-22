@@ -61,7 +61,7 @@ def zarr_shard_relpath(
 
 
 def expected_shard_keys(output: OutputProfile, n_leads: int) -> set[str]:
-    """Return complete canonical set of coord + 22-field shard keys for `n_leads`."""
+    """Return complete canonical set of coord + 23-field shard keys for `n_leads`."""
     expected: set[str] = {f"{c.name}/c/0" for c in WRF_ZARR_V3_COORDS}
     expected.add(zarr_shard_relpath("terrain_m", output))
     step = output.shard_time_steps

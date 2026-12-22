@@ -47,7 +47,7 @@ flowchart TB
   and the sampled Courant proxy; `post.py` assembles surface fluxes and frames.
 - [`src/av_wrf/codecs/`](../src/av_wrf/codecs/README.md): `wrf_nc.py` and
   `wrf_nc_grid.py` reject NetCDF masks/fills, slice `0:k_exp` hyperslabs, verify
-  `ZNW` and `XLAT`/`XLONG`, and require `AFWA_CAPE_MU`.
+  `ZNW` and `XLAT`/`XLONG`, and require `AFWA_CAPE_MU` and `AFWA_VIS`.
   Live RRTMG post also checks native surface shortwave and daylight albedo.
   `wps_intermediate.py` writes native WPS v5 records for remapped ICON inputs.
   `zarr_shard.py` and `zarr_v3.py` encode ZEP-0002 padded outer shards with

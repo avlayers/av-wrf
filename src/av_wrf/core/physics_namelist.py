@@ -114,8 +114,8 @@ def validate_science_profile(
         raise ValueError("Invalid use_theta_m or base_temp_k")
     if science.hybrid_opt != 2:
         raise ValueError("The vertical preflight requires hybrid_opt=2")
-    if science.afwa_diag_opt != 1 or science.afwa_buoy_opt != 1:
-        raise ValueError("afwa_diag_opt=1 and afwa_buoy_opt=1 are required")
+    if science.afwa_diag_opt != 1 or science.afwa_buoy_opt != 1 or science.afwa_vis_opt != 1:
+        raise ValueError("afwa_diag_opt=1, afwa_buoy_opt=1, and afwa_vis_opt=1 are required")
     if not (science.bucket_mm > 0 and science.history_interval_min > 0):
         raise ValueError("bucket_mm and history_interval_min must be positive")
     if 60 % science.history_interval_min:
@@ -197,6 +197,7 @@ def physics_and_dynamics_sections(science: ScienceProfile, max_dom: int) -> Name
             # https://github.com/wrf-model/WRF/blob/v4.8.0/share/module_check_a_mundo.F#L120-L189
             "afwa_diag_opt": per_domain(science.afwa_diag_opt, max_dom),
             "afwa_buoy_opt": per_domain(science.afwa_buoy_opt, max_dom),
+            "afwa_vis_opt": per_domain(science.afwa_vis_opt, max_dom),
         },
     }
 

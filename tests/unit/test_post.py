@@ -80,6 +80,7 @@ def _synthetic_step(
         ustar_mps=c2(0.45),
         pblh_m=c2(1800.0),
         afwa_cape_jkg=c2(420.0),
+        afwa_vis_m=c2(999_999.0),
         achfx_j_m2=c2(achfx),
         aclhf_j_m2=c2(achfx * 0.5),
         rainc_mm=c2(0.0),
@@ -128,6 +129,21 @@ class TestPostFrame(unittest.TestCase):
         self.assertGreater(validate_frame_columns(out1, dom), 0.0)
         self.assertAlmostEqual(out1.fields_2d["sensible_heat_flux_wm2"].at(0, 0), 200.0, delta=0.5)
         self.assertAlmostEqual(out1.fields_2d["precip_mm_hr"].at(0, 0), 3.6, places=2)
+        self.assertAlmostEqual(out1.fields_2d["visibility_m"].at(0, 0), 60_000.0, places=0)
+        for vis_val in (0.0, 250.0):
+            f_vis = dataclasses.replace(
+                f001,
+                afwa_vis_m=CompMass2D(Slab2DF32.from_values(4, 5, [vis_val] * 20)),
+            )
+            out_vis, _ = post_frame(base0, f_vis, dom, sci)
+            self.assertAlmostEqual(out_vis.fields_2d["visibility_m"].at(0, 0), vis_val, delta=0.05)
+        for bad_vis in (float("nan"), float("inf")):
+            f_bad = dataclasses.replace(
+                f001,
+                afwa_vis_m=CompMass2D(Slab2DF32.from_values(4, 5, [bad_vis] * 20)),
+            )
+            with self.assertRaisesRegex(ValueError, "Non-finite.*AFWA_VIS"):
+                post_frame(base0, f_bad, dom, sci)
         expected_tk0 = (12.0 + 300.0) * ((85_000.0 / P0_PA) ** KAPPA_DRY)
         self.assertAlmostEqual(out1.fields_3d["temp_k"].at(0, 0, 0), expected_tk0, delta=0.02)
 

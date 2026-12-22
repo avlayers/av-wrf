@@ -147,16 +147,21 @@ their respective sides of the Zarr v3 contract:
    or nonpositive cells use the same sea-level pressure reduction and Shuell
    correction, reconstructed from the lowest mass level and surface pressure.
    [Native WRF AFWA MSLP](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/phys/module_diag_functions.F#L911-L962)
-5. **CAPE provenance (`afwa_buoy_opt = 1`, strict `AFWA_CAPE_MU`):** Enabling
-   `afwa_buoy_opt = 1` in `&afwa` ([`registry.afwa`](https://github.com/wrf-model/WRF/blob/v4.8.0/Registry/registry.afwa))
-   computes `AFWA_CAPE_MU`. Both AFWA options are per-domain Registry arrays;
-   compilation emits every active value explicitly. The pinned solver also
-   normalizes an enabled option across all domains during consistency checks.
+5. **CAPE & visibility provenance (`afwa_buoy_opt = 1`, `afwa_vis_opt = 1`):**
+   Enabling `afwa_buoy_opt = 1` and `afwa_vis_opt = 1` in `&afwa`
+   ([`registry.afwa`](https://github.com/wrf-model/WRF/blob/v4.8.0/Registry/registry.afwa))
+   computes `AFWA_CAPE_MU` and `AFWA_VIS` (`m`). All three AFWA options
+   (`afwa_diag_opt`, `afwa_buoy_opt`, `afwa_vis_opt`) are per-domain Registry
+   arrays; compilation emits every active value explicitly. The pinned solver
+   also normalizes an enabled option across all domains during consistency
+   checks.
    [WRF AFWA normalization](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/share/module_check_a_mundo.F#L120-L189).
-   WRF initializes the parcel at the lowest model level
+   WRF initializes the CAPE parcel at the lowest model level
    and searches for maximum equivalent potential temperature at pressures above
    the absolute `500 hPa` cutoff. [WRF `Buoyancy`](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/phys/module_diag_functions.F#L556-L603)
-   The Zarr group and producer contract record this method.
+   `AFWA_VIS` (clear-air sentinel `999999 m`) is validated finite/non-negative
+   and clamped to `[0, 60_000] m` (`visibility_m`, `keepbits=15`).
+   The Zarr group and producer contract record these fields.
 
 ## 5. Comparison Against Dr. Jack Glendening (RASP / BLIPMAP) & Operational Caveats
 

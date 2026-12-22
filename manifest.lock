@@ -6,7 +6,7 @@
     "tests/oracle/__init__.py": "203d5b5e998c0d173545b648682fb05d2f3d60712ca22cf0f5b3f98570356062",
     "tests/oracle/reference_cases.py": "d278bfb3b1bc8bcec0323b39ee0248d6ceea51bddf567dca2f301f1e57e3f6bf",
     "vendor/producer-contract/README.md": "c26c314769f1b8daf3e7b96aa5406893d94c5b589bf9320510d3cf65cab7e064",
-    "vendor/producer-contract/wrf-zarr-v3.schema.json": "7cccc1aedcdad1f82ee468180b048cd72227a03ca645fd35ff85869ec4b115e8"
+    "vendor/producer-contract/wrf-zarr-v3.schema.json": "e1dfa908c4556ddd73683a8d3fbf0ed8ea5402a7c1043f7b95fe44327861f5d7"
   },
   "lock_version": 1,
   "locked_prefixes": [

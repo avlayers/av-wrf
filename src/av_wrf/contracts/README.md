@@ -1,6 +1,6 @@
 # `av_wrf.contracts` (`L0`)
 
-Frozen schemas, `RunLock` and receipt records, the 22-field `wrf-zarr-v3`
+Frozen schemas, `RunLock` and receipt records, the 23-field `wrf-zarr-v3`
 template, and nominal unit/stagger types.
 
 ```python
