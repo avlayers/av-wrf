@@ -88,6 +88,7 @@ class ScienceProfile:
     relax_zone: int
     afwa_diag_opt: int
     afwa_buoy_opt: int
+    afwa_vis_opt: int
     history_interval_min: int
     bucket_mm: float
     # MYNN2.5-EDMF subgrid clouds and lake physics replace the YSU-only defaults; when

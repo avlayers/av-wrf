@@ -32,7 +32,7 @@ from av_wrf.core import (  # noqa: E402
     post_frame,
 )
 from av_wrf.runner import load_bundle  # noqa: E402
-from tests.integration.nc_fixtures import populate_3d_nc_vars  # noqa: E402
+from tests.integration.nc_fixtures import default_2d_nc_vals, populate_3d_nc_vars  # noqa: E402
 
 
 def _write_real_wrfout(
@@ -43,7 +43,7 @@ def _write_real_wrfout(
     achfx: float = 0.0,
     mask_t2: bool = False,
     mask_bucket: bool = False,
-    omit_cape_mu: bool = False,
+    omit_fields: tuple[str, ...] = (),
     omit_znw: bool = False,
     shift_lat_deg: float = 0.0,
 ) -> None:
@@ -93,26 +93,10 @@ def _write_real_wrfout(
         cos_alpha, sin_alpha = lambert_grid_to_earth_trig(domain, xlong)
         ds.createVariable("COSALPHA", "f4", dims_2d)[:] = cos_alpha
         ds.createVariable("SINALPHA", "f4", dims_2d)[:] = sin_alpha
-        vals_2d = {
-            "HGT": 1200.0,
-            "PSFC": 88_000.0,
-            "T2": 295.0,
-            "Q2": 0.007,
-            "U10": 4.0,
-            "V10": 1.5,
-            "HFX": -20.0,
-            "LH": 5.0,
-            "UST": 0.4,
-            "PBLH": 1800.0,
-            "ACHFX": achfx,
-            "ACLHF": achfx * 0.25,
-            "RAINC": 0.0,
-            "RAINNC": 1.2,
-            "AFWA_CAPE": 90.0,
-            "SWDOWN": 620.0,
-        }
-        if not omit_cape_mu:
-            vals_2d["AFWA_CAPE_MU"] = 340.0
+        vals_2d = default_2d_nc_vals(achfx)
+        vals_2d["AFWA_CAPE_MU"] = 340.0
+        for omitted in omit_fields:
+            vals_2d.pop(omitted, None)
         for nm, val in vals_2d.items():
             fv = np.float32(9.969209968386869e36) if (nm == "T2" and mask_t2) else None
             var = ds.createVariable(nm, "f4", ("Time", "south_north", "west_east"), fill_value=fv)
@@ -162,7 +146,11 @@ class TestRealNetcdfBoundary(unittest.TestCase):
             base = build_accum_baseline(read_wrfout_baseline_nc(origin, dom), dom.bdy_trim_cells)
             raw = read_wrfout_step_nc(lead, dom, sci)
             idx = dom.bdy_trim_cells * dom.e_we
-            for field, slab in (("AFWA_CAPE_MU", raw.afwa_cape_jkg), ("PBLH", raw.pblh_m)):
+            for field, slab in (
+                ("AFWA_CAPE_MU", raw.afwa_cape_jkg),
+                ("AFWA_VIS", raw.afwa_vis_m),
+                ("PBLH", raw.pblh_m),
+            ):
                 valid = slab.buf[idx]
                 slab.buf[idx] = -1.0
                 with self.assertRaisesRegex(ValueError, f"Negative value.*{field}"):
@@ -266,9 +254,16 @@ class TestRealNetcdfBoundary(unittest.TestCase):
             _write_real_wrfout(td / "mask_bkt.nc", dom, "2026-11-12_01:00:00", mask_bucket=True)
             with self.assertRaisesRegex(ValueError, "I_RAINNC.*masked"):
                 read_wrfout_step_nc(td / "mask_bkt.nc", dom, sci)
-            _write_real_wrfout(td / "nocape.nc", dom, "2026-11-12_01:00:00", omit_cape_mu=True)
+            _write_real_wrfout(
+                td / "nocape.nc", dom, "2026-11-12_01:00:00", omit_fields=("AFWA_CAPE_MU",)
+            )
             with self.assertRaisesRegex(ValueError, "AFWA_CAPE_MU"):
                 read_wrfout_step_nc(td / "nocape.nc", dom, sci)
+            _write_real_wrfout(
+                td / "novis.nc", dom, "2026-11-12_01:00:00", omit_fields=("AFWA_VIS",)
+            )
+            with self.assertRaisesRegex(ValueError, "AFWA_VIS"):
+                read_wrfout_step_nc(td / "novis.nc", dom, sci)
             _write_real_wrfout(td / "wrfinput_d01", dom, "2026-11-12_00:00:00", omit_znw=True)
             with self.assertRaisesRegex(ValueError, "ZNW"):
                 validate_wrfinput_nc(td / "wrfinput_d01", dom, sci)

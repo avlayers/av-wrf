@@ -42,6 +42,7 @@ spec_zone: 1
 relax_zone: 4
 afwa_diag_opt: 1
 afwa_buoy_opt: 1
+afwa_vis_opt: 1
 history_interval_min: 60
 bucket_mm: 100.0
 bl_mynn_edmf: 1

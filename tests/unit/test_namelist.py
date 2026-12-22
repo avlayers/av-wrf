@@ -77,6 +77,7 @@ PROFILE_TO_NAMELIST_KEY: dict[str, tuple[str, str]] = {
     "max_time_step_s": ("domains", "max_time_step"),
     "afwa_diag_opt": ("afwa", "afwa_diag_opt"),
     "afwa_buoy_opt": ("afwa", "afwa_buoy_opt"),
+    "afwa_vis_opt": ("afwa", "afwa_vis_opt"),
     "spec_bdy_width": ("bdy_control", "spec_bdy_width"),
     "spec_zone": ("bdy_control", "spec_zone"),
     "relax_zone": ("bdy_control", "relax_zone"),
@@ -168,6 +169,7 @@ class TestNamelist(unittest.TestCase):
             dataclasses.replace(sci, bl_pbl_physics=1, sf_sfclay_physics=10),
             dataclasses.replace(sci, time_step_s=24),
             dataclasses.replace(sci, afwa_buoy_opt=0),
+            dataclasses.replace(sci, afwa_vis_opt=0),
             dataclasses.replace(sci, base_temp_k=100.0),
             dataclasses.replace(sci, hybrid_opt=0),
             dataclasses.replace(sci, history_interval_min=45),
@@ -231,6 +233,7 @@ class TestNamelist(unittest.TestCase):
         self.assertNotIn("bucket_J", wrf_txt)
         self.assertIn("shinhong_scu_mixing = .false.,", wrf_txt)
         self.assertIn("afwa_buoy_opt = 1, 1,", wrf_txt)
+        self.assertIn("afwa_vis_opt = 1, 1,", wrf_txt)
         self.assertIn("&namelist_quilt\n nio_tasks_per_group = 0,\n nio_groups = 1,", wrf_txt)
         self.assertNotIn("prec_acc_dt", wrf_txt)
 

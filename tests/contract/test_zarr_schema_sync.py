@@ -80,7 +80,7 @@ class TestVendorZarrContract(unittest.TestCase):
         self.assertEqual(len(WRF_ZARR_V3_COORDS), 7)
 
         vendored_fields = raw["fields"]
-        self.assertEqual(len(vendored_fields), 22)
+        self.assertEqual(len(vendored_fields), 23)
         self.assertEqual(len(vendored_fields), len(WRF_ZARR_V3_FIELDS))
         for idx in range(len(WRF_ZARR_V3_FIELDS)):
             expected = vendored_fields[idx]
@@ -134,7 +134,7 @@ class TestVendorZarrContract(unittest.TestCase):
             b = load_bundle(cfg_dir, p_path.stem)
             leads = selected_lead_hours(b.output)
             docs = build_zarr_v3_store_metadata(b.domain, b.output, leads)
-            self.assertEqual(len(docs), 30)
+            self.assertEqual(len(docs), 31)
             group_attrs = docs["zarr.json"]["attributes"]
             assert isinstance(group_attrs, dict)
             self.assertEqual(group_attrs["cape_parcel_definition"], CAPE_PARCEL_DEFINITION)

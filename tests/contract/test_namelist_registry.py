@@ -56,7 +56,7 @@ _PER_DOMAIN = {
         diff_opt km_opt diff_6th_opt diff_6th_factor diff_6th_slopeopt diff_6th_thresh epssm
         zdamp dampcoef gwd_opt gwd_if_nonhyd
     """,
-    "afwa": "afwa_diag_opt afwa_buoy_opt",
+    "afwa": "afwa_diag_opt afwa_buoy_opt afwa_vis_opt",
     "bdy_control": "specified nested",
 }
 

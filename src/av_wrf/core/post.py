@@ -38,6 +38,8 @@ from av_wrf.core.thermo import (
     validate_thermodynamic_field,
 )
 
+MAX_VISIBILITY_M = 60_000.0
+
 
 def build_accum_baseline(raw: RawWrfBaselineInput | RawWrfStepInput, trim: int) -> AccumBaseline:
     """Crop signed heat-flux accumulators and rainfall buckets onto Published Grid."""
@@ -104,6 +106,8 @@ def _post_surface_slabs(
     ue, ve = rotate_grid_to_earth_vec(u10g, v10g, ca, sa)
     pblh = crop2_f64(raw.pblh_m, trim, "PBLH", nonnegative=True)
     cape = crop2_f64(raw.afwa_cape_jkg, trim, "AFWA_CAPE_MU", nonnegative=True)
+    vis = crop2_f64(raw.afwa_vis_m, trim, "AFWA_VIS", nonnegative=True)
+    np.minimum(vis, MAX_VISIBILITY_M, out=vis)
     ustar = crop2_f64(raw.ustar_mps, trim, "UST")
     # Native UST is non-negative; allow only a floating-point-sized undershoot.
     if bool(np.any(ustar < -1e-6)):
@@ -132,6 +136,7 @@ def _post_surface_slabs(
         "temp_2m_k": t2_s,
         "pbl_height_m": groom_2d(pblh, 15),
         "cape_jkg": groom_2d(cape, 15),
+        "visibility_m": groom_2d(vis, 15),
         **{nm: PubMass2D(Slab2DF32(ny=ny, nx=nx, buf=b)) for nm, b in pairs},
     }
     return slabs, q2_clamped

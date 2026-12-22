@@ -229,6 +229,7 @@ def _parse_science_core(raw: Mapping[str, object]) -> ScienceProfile:
         relax_zone=_req_int(raw, "relax_zone"),
         afwa_diag_opt=_req_int(raw, "afwa_diag_opt"),
         afwa_buoy_opt=_req_int(raw, "afwa_buoy_opt"),
+        afwa_vis_opt=_req_int(raw, "afwa_vis_opt"),
         history_interval_min=_req_int(raw, "history_interval_min"),
         bucket_mm=_req_float(raw, "bucket_mm"),
     )

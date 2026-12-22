@@ -37,6 +37,7 @@
     {"name": "cape_jkg", "dims": ["time", "y", "x"], "units": "J/kg", "target": "auxSurface.capeJkg", "timeSupport": "instant", "keepbits": 15},
     {"name": "cloud_total_pct", "dims": ["time", "y", "x"], "units": "%", "target": "auxSurface.cloudTotalPct", "timeSupport": "instant", "keepbits": 15},
     {"name": "cloud_low_pct", "dims": ["time", "y", "x"], "units": "%", "target": "auxSurface.cloudLowPct", "timeSupport": "instant", "keepbits": 15},
+    {"name": "visibility_m", "dims": ["time", "y", "x"], "units": "m", "target": "auxSurface.visibilityM", "timeSupport": "instant", "keepbits": 15, "optional": true},
     {"name": "pressure_pa", "dims": ["time", "level", "y", "x"], "units": "Pa", "target": "pressurePa", "timeSupport": "instant", "keepbits": 17},
     {"name": "height_msl_m", "dims": ["time", "level", "y", "x"], "units": "m", "target": "hgtM", "timeSupport": "instant", "keepbits": 17},
     {"name": "temp_k", "dims": ["time", "level", "y", "x"], "units": "K", "target": "tempK", "timeSupport": "instant", "keepbits": 15},

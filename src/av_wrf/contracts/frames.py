@@ -51,6 +51,7 @@ class RawWrfStepInput:
     ustar_mps: CompMass2D
     pblh_m: CompMass2D
     afwa_cape_jkg: CompMass2D
+    afwa_vis_m: CompMass2D
     achfx_j_m2: CompMass2D
     aclhf_j_m2: CompMass2D
     rainc_mm: CompMass2D
