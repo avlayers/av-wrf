@@ -21,6 +21,7 @@ sample packs, and tiles belong to `av-layers`.
 
 - [Architecture](docs/architecture.md): package map, import DAG, and invariants.
 - [Science](docs/science.md): physical conventions and qualification limits.
+- [Forecast comparisons](docs/science.md#7-forecast-comparisons-at-briefing-time) and [nested LES feasibility](docs/science.md#8-what-a-nested-les-would-require).
 - [Reference](docs/reference.md): generated commands, products, and field inventory.
 - [Performance](docs/performance.md): MPI ranks, native decomposition, and admission.
 - [Operations](docs/operations.md): daily forecast runner, geography cache, and secrets.

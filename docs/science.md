@@ -258,3 +258,180 @@ and stock terrain ran a full forecast without a CFL failure.
 
 Stock `30` arc-second GMTED2010 terrain remains in use. Copernicus GLO-30 is
 planned; this pass does not change the DEM.
+
+## 7. Forecast comparisons at briefing time
+
+**22 December 2026 · AV WRF `34d83c1` · AV Layers `9f7d740a`**
+
+AV WRF can supply a reproducible regional forecast for a particular site
+and deadline. Its value depends on whether the regional run gets the
+incoming wind, stability and timing closer to observations than the best
+alternative available then. A finer local solver can give a detailed
+answer for the wrong wind direction.
+
+### Where this producer fits
+
+The [schedule](../config/operations/forecasts.yaml) selects three runs.
+At this revision those [three scheduled products](reference.md#configured-products)
+use 1–3 km grids, ICON, ICON-EU or RRFS forcing, six hours of spin-up and
+72 hourly leads. The [science profiles](../config/profiles/science/)
+use MYNN-EDMF boundary-layer mixing, Noah-MP land physics, slope radiation
+and terrain shadows. These affect the timing of valley flow. Wind over a
+specific obstacle remains below the grid scale.
+
+| Comparison | Implication for this producer |
+|---|---|
+| [Aeris JOULES](https://democrats-science.house.gov/imo/media/doc/Kevin%20Petty%20Testimony.pdf#page=2) can take larger-scale forecast fields as input to a local large-eddy simulation (LES). | AV WRF could supply the evolving background atmosphere in such a comparison. A model-level store alone supplies neither the turbulent inflow nor an evaluated local solution. |
+| [Whiffle Wind](https://docs.whiffle.cloud/under-the-hood) nests a 100 m LES inside a 2 km parent for wind resource assessment. Its [170-site study with RWE](https://doi.org/10.1088/1742-6596/3224/2/022040) separates the regional gain from the LES increment using historical forcing. | AV WRF corresponds most closely to the parent. Credit the regional step separately, then hold the parent fixed to isolate any local gain. Historical forcing gives a different test from day-ahead forecasting. |
+| [Shearwater](https://www.shearwater.ai/software) combines weather with aircraft performance and planning. | The forecast consumer needs a particular version by a deadline. Keep aircraft response, local terrain corrections and interpretation downstream. |
+
+### A published lead of +24 h can mean 21 h of usable lead
+
+Illustrative UTC times for the same valid hour, tomorrow at 12:00.
+
+| Event today | Time | Hours to valid time |
+|---|---:|---:|
+| Forcing cycle | 06:00 | 30 |
+| Published forecast origin after spin-up | 12:00 | 24 |
+| Crew fixes the briefing | 14:00 | 22 |
+| First confirmed activation in AV Layers | 15:00 | 21 |
+
+When supplied, the 06:00 forcing cycle labels the run in AV Layers.
+The published +24 h lead counts from the producer's 12:00 origin.
+At 14:00 this run is ineligible. An older build qualifies only if still
+active and confirmed at 14:00. Preserve any gap or unconfirmed activation
+as [the ledger records it](https://github.com/avlayers/av-layers/blob/9f7d740a/apps/archive/src/ledger.ts#L321-L340).
+At 15:00 the new run can serve a 21-hour comparison. It still misses a
+requirement for 24 hours of confirmed lead. Keep the missed deadline in
+the availability count even if another model covers the hour.
+
+[AV Clock](operations.md) dispatches work.
+[Schedule math](../src/av_wrf/core/schedule.py) defines model times.
+The [producer receipt](../src/av_wrf/contracts/receipts.py#L206-L229) identifies
+completed output. The [consumer archive](https://github.com/avlayers/av-layers/blob/9f7d740a/apps/archive/src/matchup.ts#L194-L202)
+checks which active build was confirmed by the decision time. What a
+crew actually received, especially offline, needs separate evidence.
+
+**Replay has a deadline too.** [Retention](operations.md#retention) can
+prune upstream cycles older than seven days. A sampled map grid cannot
+reconstruct the native 3D wind column. Before comparing methods, verify
+that the archive can recover the permitted corridor, surrounding terrain,
+levels, masks, build identity and source digest.
+
+### Match the physical quantity before comparing errors
+
+| Quantity | What must line up |
+|---|---|
+| Horizontal wind | [Post-processing](../src/av_wrf/core/post_3d.py) destaggers and rotates winds to east and north. Keep that frame through interpolation. Compare vectors at a common height, exposure and averaging interval. A valley meter can miss the wind entering a ridge. |
+| Height | Section 1 documents stock GMTED2010 terrain, generally EGM96 with regional exceptions. WRF above-ground heights use its own surface. For local terrain in EGM2008, verify the source datum and convert absolute heights to that same orthometric reference before differencing. Retain the difference between model and surveyed terrain. |
+| Vertical motion | Section 4 defines `omega_pas` as the moist-density encoding −ρgw. Recover geometric vertical velocity with the matching inverse. An updraft has negative omega. Match the instrument's sampling volume. Net glider climb also depends on aircraft sink and the consumer's terrain rules. |
+| Gust | The 10 m estimate represents turbulence at the endpoint. An observed maximum over the preceding hour answers another question. Use the archive's gust comparability flag. |
+
+**What would change the investment decision?** Compare a timely public
+forecast, a simple calibrated wind forecast and the regional run on shared
+site-hours, keeping late and missing cases visible. A local correction
+must then earn its cost against the same parent and the existing
+[Ridge rules](https://github.com/avlayers/av-layers/blob/9f7d740a/docs/research/ridge-lift.md).
+Separate costs per timely forecast from the solver's runtime. If the
+cheaper source ties for the required variable and deadline, use it for
+that question. No head-to-head result or contract change follows here.
+
+## 8. What a nested LES would require
+
+**22 December 2026 · Feasibility review of the producer at `34d83c1`.**
+Keep the regional forecast independently publishable. If observations
+eventually justify a local large-eddy simulation (LES), the cleanest
+comparison would drive a separate, short child run with a frozen regional
+history. Preserve the parent's original delivery deadline and charge the
+child for its own delay. [The nesting plan](plan.md#5-configurable-nesting-implementation-plan)
+still defers this work.
+
+### What Whiffle built
+
+A regional model supplies evolving wind, stability and moisture. A finer
+model evolves its own turbulent flow and surface exchange within those
+conditions. One-way coupling means the local state cannot feed back into
+the larger model. It says little about how turbulent inflow is generated.
+
+- [Whiffle Wind](https://docs.whiffle.cloud/under-the-hood) describes a
+  historical resource calculation with ERA5, a 256 km square parent at
+  2 km and an open-boundary 100 m LES. Its vertical spacing starts at
+  25 m. The daily GPU jobs allow six hours of regional spin-up and one
+  hour of LES spin-up. The [site product](https://whiffle.nl/solutions/whiffle-wind-atlas/)
+  offers refinement to 40 m. The [forecast service](https://whiffle.nl/solutions/whiffle-forecast/)
+  has a separate delivery chain. The transferability of those settings
+  to an issued mountain forecast is unknown.
+- In the [ASPIRE study at Cabauw, §§3–5](https://doi.org/10.1002/qj.70147),
+  the two scales share a model framework with different turbulence
+  treatments. Periodic fine simulations run alongside the main domain.
+  They supply fluctuations consistent with the regional flow at the
+  inflow boundaries. Around hourly timescales the parent extent and
+  mixing mattered more for 80 m horizontal wind variability than
+  enlarging the LES domain at fixed spacing. A fine run can inherit
+  missing variability or double-count it.
+- [LAPSE-RATE, §§2–3](https://essd.copernicus.org/articles/13/697/2021/)
+  gives a closer WRF precedent. A 1 km MYNN parent drove a 12-hour,
+  111 m child directly at 9:1. This avoided an intermediate grid on
+  which turbulence would be partly resolved and partly parameterized.
+  The team ran twice daily on a supercomputer. In one canyon the
+  HRRR-driven run was about 45 minutes late on the morning wind reversal.
+
+### Trace the 1 km producer
+
+The [configured products](reference.md#configured-products) and
+[schedule](../config/operations/forecasts.yaml) identify the 1 km run.
+Its RRFS source counts as approximately 3,006 m in the
+[nesting check](../src/av_wrf/core/nesting.py). That falls below the
+3.5 × 1,000 m trigger, so the regional run has **one** WRF domain.
+The current helper can add a concentric, coarser buffer around a target.
+A fine child covering just one valley is a different geometry.
+
+| Boundary | What would have to change |
+|---|---|
+| Geometry and clock | The [parser](../src/av_wrf/contracts/config_parsers.py) accepts ratios 1, 2 or 3 and integer seconds. At 100 m, [step admission](../src/av_wrf/core/physics_namelist.py) allows about 0.6 s initially and at most 0.8 s adaptively. No positive integer step fits. Support fractional steps or validated subcycling, child placement and a shorter integration window. An intermediate 333 m grid would need its own mixing justification. |
+| Turbulence and surface | [Physics compilation](../src/av_wrf/core/physics_namelist.py) repeats a single profile. A conventional [WRF LES](https://www2.mmm.ucar.edu/wrf/users/wrf_users_guide/build/html/physics.html) would retain regional boundary-layer physics outside and use three-dimensional subgrid mixing inside. Verify heat and moisture exchange, radiation, soil state, forest drag, turbulence at inflow and the distance needed for it to develop. Grid spacing alone cannot establish resolved turbulence, especially in stable air. |
+| Height and terrain | Check bare earth, canopy height, slope filtering, datum and the cross-section of the actual pass. A 25 m first layer over level terrain would put its midpoint near 12.5 m. [Current admission](../src/av_wrf/core/vertical.py) requires the first published midpoint above 20 m. Preserve low levels for research separately. [Steep slopes](https://gmd.copernicus.org/articles/19/5139/2026/) can introduce spurious vertical motion and instability. |
+| Forcing and output | [Namelists](../src/av_wrf/core/namelist.py) start domains together and suppress the outer domain's history in nested mode. The [published fields](reference.md) are trimmed and post-processed. The 1 km product exports 40 levels hourly. Neither a point archive nor this Zarr store carries the complete staggered native state for the two offline paths below. Retain the solver-specific inputs, boundary times and terrain with provenance. |
+
+### Which implementation could answer the question?
+
+| Route | Strongest case | Cost or confounder |
+|---|---|---|
+| **Separate WRF child** via [NCAR ndown](https://www2.mmm.ucar.edu/wrf/wrf_tutorial/ndown.html) | Best first reference if suitable parent history survives. Reuse native parent output plus fine-grid initialization to construct child initial and boundary files. Multiple comparisons can use the identical parent. | [The solver image](../docker/package-solver.sh) omits `ndown.exe`. The [solver cache](operations.md) has no documented retention guarantee. Check the actual variables, cadence, spin-up and interpolation. A late-starting child can miss the earlier surface evolution. |
+| **Concurrent WRF nest** | Exchange evolving boundary conditions inside WRF. Avoid replay from sparse files. | In [adaptive mode](../src/av_wrf/core/physics_namelist.py#L204-L224) the inner domain governs stepping. Even with state feedback off, [the clock can change](https://github.com/wrf-model/WRF/blob/v4.8.0/dyn_em/adapt_timestep_em.F#L338-L349). Compare parent fields on matched clocks. Slow or failed children can delay the whole solve. |
+| **Separate GPU LES** | [NCAR FastEddy](https://github.com/NCAR/FastEddy-model) has a [worked WRF coupling example](https://fasteddy-model.readthedocs.io/en/develop/Tutorials/cases_real/WRF_coupling_case0.html#genicbcs). Assess this route if repeated local runs have demonstrated value and CPU throughput limits delivery. | Its example takes a five-minute auxiliary stream including staggered winds, geopotential, thermodynamics and surface state. That cadence is an example. Verify interpolation, coupled physics, spin-up, GPU cost and failure isolation. [Whiffle also licenses its solver](https://whiffle.nl/solutions/whiffle-license/). Price, AV input compatibility and output rights need confirmation. |
+
+### What fits before the briefing?
+
+Four completed [64-rank solve jobs](../.github/workflows/forecast.yml#L333-L395)
+at the reviewed revision report 35,103 steps each on one domain.
+The [wall timer](../scripts/forecast_run.sh#L198-L215) covers input
+verification and the container solve. It excludes preparation, publishing
+and adoption. The cache hits were on prepared inputs.
+
+| December 2026, 12 UTC origin | 18 | 19 | 20 | 21 |
+|---|---:|---:|---:|---:|
+| Measured seconds | [7,032](https://github.com/avlayers/av-wrf/actions/runs/50260444026/job/155052042611) | [6,789](https://github.com/avlayers/av-wrf/actions/runs/50466936197/job/155737004316) | [7,075](https://github.com/avlayers/av-wrf/actions/runs/50603552820/job/156170514844) | [6,725](https://github.com/avlayers/av-wrf/actions/runs/50763865459/job/156685279830) |
+
+The untrimmed parent took 174 × 132 × 35,103 ≈ **806 million horizontal
+cell updates** in 78 simulated hours. For comparison, assume a 0.5 s
+child step, one hour of spin-up and six hours of interest. Divide the
+child's horizontal cell count times 50,400 steps by that observed parent
+count. These are illustrations of work added to the parent.
+
+| Child footprint | Spacing | Horizontal cell updates | Relative to entire parent |
+|---|---:|---:|---:|
+| 20 km square | 1,000 / 9 m | 1.63 billion | 2.03× |
+| 20 km square | 100 m | 2.02 billion | 2.50× |
+| 40 km square | 100 m | 8.06 billion | 10.00× |
+
+The assumed 0.5 s step is illustrative and has no stability result here.
+These footprints include boundaries. The usable interior depends on
+upwind fetch and the development of turbulence. The ratios omit vertical
+layers, precursor domains, physics per step, communication, output and
+hardware speed. They cannot predict runtime or price. For a six-hour
+window plus spin-up delivered 30 minutes after all inputs are ready, the
+child would need at least **14 simulated hours per wall hour** including
+overhead. That is a hypothetical budget. Compare cost per on-time answer
+including retries and gaps. Keep the regional fallback independently
+timed and make its identity visible.
