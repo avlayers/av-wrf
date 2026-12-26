@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -24,7 +25,7 @@ from av_wrf.contracts import (
     format_iso_utc,
     parse_iso_utc,
 )
-from av_wrf.core import resolve_cycle_window
+from av_wrf.core import published_grid_shape, resolve_cycle_window
 from av_wrf.runner import (
     LoadedBundle,
     LocalFileStore,
@@ -298,9 +299,16 @@ def test_diagnostics_name_the_post_tree_of_a_replayed_solve(tmp_path: Path) -> N
     assert _same_diagnostics_physics(json_bytes(legacy.to_doc()), raw)
 
 
-def test_receipt_names_the_forcing_cycle_and_diagnostics_the_post_image(tmp_path: Path) -> None:
+def test_receipt_names_the_forcing_cycle_and_diagnostics_the_post_image(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="av_wrf.runner.post")
     _, bundle, store, part, receipt = _published_fixture(tmp_path)
     window = resolve_cycle_window(bundle.product, bundle.output, receipt.publish_origin_utc)
+    nj, ni = published_grid_shape(bundle.domain)
+    cell_hours = nj * ni * len(window.lead_hours)
+    # WRF-05 counts reach the job log, which is readable without store credentials.
+    assert f"floored=0 clamped=0 of {cell_hours} published cell-hours" in caplog.text
     assert receipt.forcing_cycle_utc == window.forcing_cycle_utc
     assert window.forcing_cycle_utc < receipt.publish_origin_utc
     # The receipt keeps the solve image; the diagnostics name the image that ran post.

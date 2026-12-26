@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -40,6 +41,7 @@ from av_wrf.core import (
     crop_sponge_2d,
     post_frame,
     pressure_tendency_abs_hpa_hr,
+    published_grid_shape,
     resolve_cycle_window,
     validate_frame_columns,
 )
@@ -53,6 +55,8 @@ from av_wrf.runner.store import (
     post_manifest_key,
     put_idempotent,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 type _StreamResult = tuple[
     list[tuple[str, str]],
@@ -245,6 +249,15 @@ def _stage_cycle(
             for rel, doc in sorted(meta_map.items())
         ]
         streamed = _stream_staged_frames(store, zarr_stage, f000_step, lead_steps, window, b)
+        (floored, clamped), (nj, ni) = streamed[3], published_grid_shape(b.domain)
+        # WRF-05: the job log is readable without the store credentials _diagnostics.json needs.
+        _LOGGER.info(
+            "Q2 repairs for %s: floored=%d clamped=%d of %d published cell-hours",
+            lk.product_id,
+            floored,
+            clamped,
+            nj * ni * len(window.lead_hours),
+        )
         elapsed_s = round(max(1e-4, time.perf_counter() - t0), 4)
         manifest = _stage_diagnostics_and_manifest(
             store,
