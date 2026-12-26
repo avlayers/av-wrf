@@ -37,7 +37,7 @@ _EU = IconModel("icon-eu", 2, range(1, 75), "QV_2M", 3600, 0.0625)
 # The global column tops out at 75 km. Level 44 lies near 24.5 km, where pressure stays
 # under 32 hPa worldwide, so six kept levels sit above the 50 hPa WRF lid. The mesh is
 # 13 km; 0.125 degrees is its equatorial equivalent for the nest gate and the cutout.
-_GLOBAL = IconModel("icon", 1, range(44, 121), "TD_2M", 10800, 0.125)
+_GLOBAL = IconModel("icon", 1, range(44, 121), "TD_2M", 3600, 0.125)
 ICON_MODELS = {model.path: model for model in (_EU, _GLOBAL)}
 # DWD model-level inventory and corresponding WPS v4.7 GRIB2 selectors.
 # https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/

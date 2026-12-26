@@ -246,18 +246,20 @@ class TestIconForcing(TestCase):
         self.assertIn(" | 111 | 5 | | SOILT001 |", ICON_EU.vtable_text or "")
         self.assertIn(" | 112 | 729 | 2187 | SOILM999 |", ICON_EU.vtable_text or "")
 
-    def test_global_inventory_reads_pruned_levels_every_third_hour(self) -> None:
+    def test_global_inventory_reads_pruned_levels_every_hour(self) -> None:
         bundle = bundle_for_recipe(CONFIG, ICON_GLOBAL)
         cycle = datetime(2026, 12, 1, 6, tzinfo=UTC)
         _, _, hours = validate_bundle(bundle, publish_origin_utc="20261201/12")
         self.assertEqual(hours[-1], 72)
+        self.assertEqual(bundle.primary_source.interval_seconds, ICON_GLOBAL.identity[2])
+        self.assertEqual(ICON_GLOBAL.identity[2], 3600)
         ICON_GLOBAL.check_window(bundle.primary_source, bundle.domain, cycle, (0, 78))
         with self.assertRaisesRegex(ValueError, "icon requires 78 metgrid levels"):
             source = replace(bundle.primary_source, metgrid_levels=121)
             ICON_GLOBAL.check_window(source, bundle.domain, cycle, (0, 78))
-        keys = ICON_GLOBAL.file_keys(cycle, (0, 3))["3"]
+        keys = ICON_GLOBAL.file_keys(cycle, (0, 1))["1"]
         self.assertEqual(len(set(keys)), 5 * 77 + 78 + 4 + 10 + 16)
-        prefix, suffix = "m/icon/p/", "/r/2026-12-01T06%3A00/s/PT003H00M.grib2"
+        prefix, suffix = "m/icon/p/", "/r/2026-12-01T06%3A00/s/PT001H00M.grib2"
         for field in ("P/lvt1/150/lv1/44", "V/lvt1/150/lv1/120", "TD_2M", "H_ICE"):
             self.assertIn(f"{prefix}{field}{suffix}", keys)
         for field in ("P/lvt1/150/lv1/43", "QV_2M"):
