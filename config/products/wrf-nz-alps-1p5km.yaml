@@ -1,5 +1,5 @@
 # Southern Alps 1.5 km product. The 06Z ICON cycle and six-hour spin-up request forcing
-# hours f000 through f078 every third hour. The 12Z origin is 01:00 NZDT, so 72 hourly
+# hours f000 through f078 every hour. The 12Z origin is 01:00 NZDT, so 72 hourly
 # leads cover three full flying days. The 06:00 deadline is advisory until solve time is
 # measured. The candidate is the same source: no other free source passes the 4.5 km
 # parent's nest gate.

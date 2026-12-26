@@ -76,9 +76,9 @@ their respective sides of the Zarr v3 contract:
    GFS supplies RH; the IFS, ICON, and RRFS recipes supply specific humidity.
    The ICON global mesh publishes `TD_2M` and no `QV_2M`, so that recipe derives
    2 m specific humidity from dewpoint and surface pressure with the Magnus
-   form WRF's own ICON path uses. It reads native levels 44 to 120 every third
-   forecast hour: the half levels above about 21 km are flat, and full level 44
-   stays below 32 hPa, under the 50 hPa model top.
+   form WRF's own ICON path uses. It reads native levels 44 to 120 every
+   forecast hour through f078: the half levels above about 21 km are flat, and
+   full level 44 stays below 32 hPa, under the 50 hPa model top.
    [WRF interpolation](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/dyn_em/module_initialize_real.F#L1743-L1759),
    [final humidity conversion](https://github.com/wrf-model/WRF/blob/06d4240ae989cc3e50af412bb472df3d9048783c/dyn_em/module_initialize_real.F#L4113-L4144).
 

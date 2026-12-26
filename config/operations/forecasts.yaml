@@ -64,7 +64,10 @@ runs:
     # The 48h solve took 249 min on 32 ranks and 154 to 179 min on 64. 72h
     # (78h integration) projects ~225 to 260 min; 260 sets a 390 min job cap.
     estimate_minutes: 260
-    # The global mesh is about 27 GB of native objects for one cycle.
+    # The global mesh is about 27 GB of native objects for one cycle at 3-hourly
+    # steps (11,097 objects; prepare took ~15 min). Hourly f000..f078 is ~3x the
+    # objects (~32,500), so ~40 to 45 min is expected; 150 keeps headroom for
+    # slow DWD days.
     prepare_minutes: 150
     families:
       - c8g.16xlarge

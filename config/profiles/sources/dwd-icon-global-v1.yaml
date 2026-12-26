@@ -1,10 +1,11 @@
 # DWD ICON global on its native 13 km mesh. grid_spacing_deg is the equatorial
 # equivalent used by the nest gate and the WPS cutout. The recipe reads native
-# levels 44 to 120 (below about 25 km) every third hour.
+# levels 44 to 120 (below about 25 km) every hour; DWD publishes hourly steps
+# through f078.
 profile_id: dwd-icon-global-v1
 provider: DWD
 vtable_name: Vtable.ICONm
-interval_seconds: 10800
+interval_seconds: 3600
 grid_spacing_deg: 0.125
 metgrid_levels: 78
 metgrid_soil_levels: 8
