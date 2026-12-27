@@ -254,6 +254,19 @@ parent runs without cumulus and remains an unqualified experiment. Do not raise
 ETAC or enable a cumulus scheme to silence a warning. Verification against
 soarable-day observations remains required before claiming skill.
 
+The boundary layer has a gray zone of its own. A summer convective layer
+`3`-`4 km` deep is comparable to the `1`-`3 km` grids here, so the grid begins
+to resolve the largest thermals and rolls while MYNN-EDMF still parameterizes
+them. WRF then produces cells and rolls that are too large, too regular and
+tied to the grid
+([Ching et al. 2014](https://www2.mmm.ucar.edu/people/rotunno/Papers/Ching+2014_MWR.pdf)).
+MYNN-EDMF's scale-aware settings did worse at `600 m`
+([Angevine et al. 2020](https://repository.library.noaa.gov/view/noaa/29421)).
+Finer grids add terrain-locked flow (slope, valley and ridge winds) but not
+forecastable thermal positions, and they reproduce the forcing's synoptic,
+soil-moisture and land-use errors more sharply. Point scores gain little from
+finer spacing ([Golzio et al. 2021](https://doi.org/10.1007/s10546-021-00617-1)).
+
 ### Geography
 
 Model terrain is stock geogrid output with its single `smth-desmth_special` pass on

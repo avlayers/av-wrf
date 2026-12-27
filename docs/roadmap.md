@@ -12,44 +12,45 @@ the history. Shipped behaviour lives in [architecture](architecture.md),
 
 ## Now
 
-- **Dynamic workflow run names** (`.github/workflows/forecast.yml`,
-  [#42](https://github.com/avlayers/av-wrf/issues/42)): set `run-name` from
-  `product_id` and `cycle` so concurrent regional dispatches inside overlapping
-  forcing windows stay unambiguous to `av-clock`.
+No open `P0` or `P1` items.
 
 ## Next
 
-- **Zarr partition retention** (`src/av_wrf/runner/publish.py`,
-  [#43](https://github.com/avlayers/av-wrf/issues/43)): prune old
-  `upstream/<model>/YYYYMMDD/HH/` Zarr partitions after a successful publish
-  while retaining the newest cycles and the cycle pinned by `latest.json`.
-- **Convective gust calibration study** (`src/av_wrf/core/thermo.py`,
-  [#44](https://github.com/avlayers/av-wrf/issues/44)): run a 30-day station
-  wind and gust residual study to calibrate `IFS_GUST_COEFF` against
-  observations before changing published gusts.
 - **Audit follow-ups** (`src/av_wrf`, `.github/workflows`,
   [#40](https://github.com/avlayers/av-wrf/issues/40)): owner-decision items
   from the Dec 13 audit covering peak gust, moisture repair flag, verification,
   and publish handoff (initialization run labels and image digest recording
   shipped in [#41](https://github.com/avlayers/av-wrf/pull/41)).
+- **Convective gust calibration study** (`src/av_wrf/core/thermo.py`,
+  [#44](https://github.com/avlayers/av-wrf/issues/44)): run a 30-day station
+  wind and gust residual study to calibrate `IFS_GUST_COEFF` against
+  observations before changing published gusts.
+- **Bot-token hand-off** (`.github/workflows`,
+  [#65](https://github.com/avlayers/av-wrf/issues/65)): dispatch the
+  `av-layers` hand-off with a bot token instead of a personal one.
+- **GLO-30 terrain trial** (`config/`, `src/av_wrf/runner/geog.py`,
+  [#66](https://github.com/avlayers/av-wrf/issues/66)): test Copernicus GLO-30
+  against stock terrain on a fixed grid before any default change.
 
 ## Later
 
+- **ICON-EU 3 km forcing and resolution** (`config/`,
+  [#64](https://github.com/avlayers/av-wrf/issues/64)): on hold for an owner
+  decision. Score the 3 km run against stations first. Then, separately,
+  test GFS and IFS forcing shadows and price a finer grid: 1.5 km over the
+  whole region or the flying core, or 1 km over the core or everywhere, from
+  [measured solves](performance.md#measured-production-solves).
 - **Deeper vertical export, land mask & twice-daily cadence** (`config/`,
   `vendor/producer-contract/`,
   [#38](https://github.com/avlayers/av-wrf/issues/38)): raise
-  `exported_levels_k > 40` and evaluate twice-daily runs as the producer
-  prerequisite for mountain-wave transects
-  (`av-layers` [#337](https://github.com/avlayers/av-layers/issues/337)), and
+  `exported_levels_k > 40`, evaluate twice-daily runs, and
   export `XLAND` for land/water donor partitioning
   (`av-layers` [#336](https://github.com/avlayers/av-layers/issues/336)).
   Fifty-five vertical levels, `50 hPa` top, upper Rayleigh damping, and
-  adaptive stepping already run on `main`.
-- **Convective inhibition export** (`src/av_wrf/codecs/wrf_nc.py`,
-  `vendor/producer-contract/`,
-  [#45](https://github.com/avlayers/av-wrf/issues/45)): design `AFWA_CIN_MU`
-  export and a coordinated `wrf-zarr-v3` consumer contract update with
-  `av-layers`.
+  adaptive stepping already run on `main`. Mountain-wave transects shipped
+  on today's runs (`av-layers`
+  [#337](https://github.com/avlayers/av-layers/issues/337)), so they no
+  longer wait on this.
 
 ## Constraints
 
