@@ -7,7 +7,7 @@ Build a lean, testable regional WRF forecasting producer in `av-wrf` with a pure
 1. **Strict producer/consumer boundary.** `av-wrf` prepares static geography, initializes and integrates `WRF-ARW`, stages normalized native-model-level Zarr v3 frames, enforces full-horizon and column admission gates, writes immutable `_ready.json` and `_diagnostics.json` cycle receipts under exclusive cycle locks, and triggers `av-layers`. All parcel thermodynamics (`dry-lenschow-1p2-model-levels-v2`), Copernicus GLO-90 subgrid terrain-column refinement, `samples.bin`, `profiles.bin`, and `.pmtiles` stay exclusively in `av-layers`.
 2. **Declarative regions in `config/` only (`KISS` / `YAGNI`).**
    - **Initial scope:** One Linux container architecture (`linux/arm64`, pinned by platform OCI digest), declarative `3 km` regional and fast-pilot products under [`config/products/`](../config/README.md) (listed in [`docs/reference.md`](reference.md)), one frozen physics suite, source-owned lateral boundary cadences with verified `forcing_manifest.json`, and explicit model selection in `av-layers`. Phase 4 owns retention, budget alarms, scoped credentials, and rollback.
-   - **Deferred until baseline skill and cost are measured:** Additional NH/SH regions (Phase 6), CONUS experiments against operational [NOAA RRFS](https://www.noaa.gov/news-release/noaa-weather-modeling-hits-key-milestone-with-rapid-refresh-forecast-system-debut), operational promotion of `1 km` child nests (implementation sequence below), cross-cycle warm land-state splicing, `Auto` model switching, secondary compute backends, and experimental solver engines (`MPAS`, `WRF-JAX`).
+   - **Deferred until baseline skill and cost are measured:** Regions beyond the scheduled products in [`config/operations/forecasts.yaml`](../config/operations/forecasts.yaml), configurable multi-domain nests (implementation sequence below), cross-cycle warm land-state splicing, secondary compute backends, and experimental solver engines (`MPAS`, `WRF-JAX`).
 3. **Pure numerical core + thin effectful runner.**
    - The pure core handles grid geometry, namelists, vertical checks, thermodynamics, and accumulated fields over each published window.
    - The runner verifies source-specific forcing, runs WPS and WRF, publishes under a filesystem cycle lock, and dispatches consumer events with expiring claims. Shared staging supports replay to multiple destinations.
@@ -160,14 +160,16 @@ passes, lake/coastal breezes, snow transitions, and recurring convergence areas.
   history/storage volume, and estimated work proportional to
   `sum(nx * ny * nz * duration / timestep)`. At equal area, levels, and duration,
   3 km to 1 km requires roughly 27 times the work for that domain. This is a work
-  estimate; calibrated wall-time and memory ranges require native measurements.
+  estimate; [measured production solves](performance.md#measured-production-solves)
+  give per-cell rates, and memory ranges still require native measurements.
 - Admit configured domain/cell/storage limits before downloading inputs. Check
-  the execution allocation against the requested 12 CPUs and 75 GiB, with memory
+  the execution allocation against the host's vCPUs and memory, with memory
   headroom. Keep existing native timeouts and add a total-run deadline. Report
   uncalibrated estimates explicitly; measure peak memory, actual steps, core-hours,
   and deadline margin during pilots. Coarser output cadence saves I/O, while
   smaller area and shorter integration reduce solver work.
-  Benchmark the same full tree at 6 and 12 MPI ranks, including I/O; the smallest
+  Benchmark the same full tree at the production rank count and half of it,
+  including I/O; the smallest
   nest can limit parallel efficiency. Repeat the short benchmark before choosing.
 
 For scale, the current 222-by-192 mass-cell regional domain and 134-by-124 parent
