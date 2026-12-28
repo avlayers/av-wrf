@@ -30,6 +30,7 @@ from av_wrf.runner.geog import (
     validate_lake_initialization,
     verify_geog_sources,
 )
+from av_wrf.runner.landuse import geogrid_domain
 from av_wrf.runner.metgrid import inspect_metgrid_dims
 from av_wrf.runner.mirrors import resolve_forcing_window, verify_forcing_manifest
 from av_wrf.runner.solver import (
@@ -80,9 +81,10 @@ def run_geogrid(
     _link_file(
         solver_prefix / "share" / "wps" / "GEOGRID.TBL.ARW", work_dir / "geogrid" / "GEOGRID.TBL"
     )
-    wps_txt = render_fortran_namelist(compile_geogrid_namelist_sections(b.domain, nested=nested))
-    (work_dir / "namelist.wps").write_text(wps_txt, encoding="utf-8")
-    _run_native([str(exe)], work_dir, timeout_s)
+    with geogrid_domain(config_root, b.domain) as domain:
+        sections = compile_geogrid_namelist_sections(domain, nested=nested)
+        (work_dir / "namelist.wps").write_text(render_fortran_namelist(sections), encoding="utf-8")
+        _run_native([str(exe)], work_dir, timeout_s)
     # WPS picks the first matching resolution for each field and logs the selected source.
     # https://github.com/wrf-model/WPS/blob/v4.7.0/geogrid/src/source_data_module.F#L802-L831
     log_path = work_dir / "geogrid.log"

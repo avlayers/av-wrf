@@ -18,3 +18,9 @@ Upstream solver repositories and operational datasets referenced by av-wrf:
   https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
   https://opentopography.org/news/updated-copernicus-30m-DEM-available
 - ESA WorldCover 10 m (CC BY 4.0) & ISRIC SoilGrids 250 m v2.0 (CC BY 4.0) for Phase 5 ablations.
+- NZ Topo50 lake, pond and river polygons, adapted into MODIS land-use edits.
+  Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0.
+  https://data.linz.govt.nz/layer/50293/
+  https://data.linz.govt.nz/layer/50310/
+  https://data.linz.govt.nz/layer/50328/
+  https://creativecommons.org/licenses/by/4.0/

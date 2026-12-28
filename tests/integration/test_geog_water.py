@@ -110,6 +110,19 @@ def geography(tmp_path: Path) -> Iterator[tuple[Path, DomainProfile]]:
         yield path, domain
 
 
+def test_solve_requires_the_configured_landuse_patch(
+    geography: tuple[Path, DomainProfile],
+) -> None:
+    path, domain = geography
+    domain = replace(domain, ocean_seeds_lat_lon_deg=(), landuse_patch_sha256="a" * 64)
+    with pytest.raises(ValueError, match="land-use patch"):
+        validate_geo_em(path, domain, lake_depth=True)
+    validate_geo_em(path, domain, lake_depth=True, repair=True)
+    validate_geo_em(path, domain, lake_depth=True)
+    with pytest.raises(ValueError, match="land-use patch"):
+        validate_geo_em(path, replace(domain, landuse_patch_sha256="b" * 64), lake_depth=True)
+
+
 def test_repair_follows_seeded_water_and_preserves_other_geography(
     geography: tuple[Path, DomainProfile],
 ) -> None:

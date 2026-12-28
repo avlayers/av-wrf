@@ -43,6 +43,7 @@ class DomainProfile:
     nest_trigger_ratio: float = 3.5
     # Geographic interior points select complete water bodies for ocean surface treatment.
     ocean_seeds_lat_lon_deg: tuple[tuple[float, float], ...] = ()
+    landuse_patch_sha256: str = ""
 
 
 @dataclass(frozen=True)

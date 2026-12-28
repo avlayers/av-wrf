@@ -143,6 +143,11 @@ def validate_geo_em(
         check_geogrid_rotation(ds, path, domain, xlong, repair=repair)
         if domain.ocean_seeds_lat_lon_deg:
             _normalize_ocean_water(ds, domain, repair=repair)
+        if digest := domain.landuse_patch_sha256:
+            if repair:
+                ds.AV_LANDUSE_PATCH_SHA256 = digest
+            elif getattr(ds, "AV_LANDUSE_PATCH_SHA256", None) != digest:
+                raise ValueError(f"{path}: missing or stale land-use patch")
         print(
             terrain_steepness_line(path.name, np.asarray(ds["HGT_M"][0], dtype=np.float64)),
             file=sys.stderr,
@@ -190,6 +195,8 @@ def extract_geog_bundle(bundle_path: Path, dest_dir: Path) -> tuple[Path, ...]:
 def verify_geog_sources(log: str, domain: DomainProfile) -> None:
     """Admit configured field-specific geography sources from the WPS log."""
     selected = set(re.findall(r"Using (\S+) data source for (\S+)\.", log))
+    if domain.landuse_patch_sha256 and {s for s, f in selected if f == "LANDUSEF"} != {"default"}:
+        raise ValueError("Patched geogrid requires the default MODIS LANDUSEF source")
     required = {(domain.lai_source, "LAI12M"), (domain.varsso_source, "VAR_SSO")}
     for configured, name in ((domain.dem_source, "HGT_M"), (domain.landuse_source, "LANDUSEF")):
         # GEOGRID tries the global token list independently for each field; 30s may resolve
