@@ -28,6 +28,7 @@ min_bl_levels_2km_agl: 17
 terrain_elevations_m: [0.0, 1500.0, 3100.0]
 dem_source: default
 landuse_source: default
+landuse_patch_sha256: 01ba5d6c9d417332b103251fbc6fdae722eaab6acc3697d2753949eb5fb4e0c9
 ocean_seeds_lat_lon_deg: []
 lai_source: modis_lai
 varsso_source: 30s

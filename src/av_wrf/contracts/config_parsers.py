@@ -159,6 +159,7 @@ def parse_domain_profile(raw: Mapping[str, object]) -> DomainProfile:
         terrain_elevations_m=_req_float_tuple(raw, "terrain_elevations_m"),
         dem_source=_req_str(raw, "dem_source"),
         landuse_source=_req_str(raw, "landuse_source"),
+        landuse_patch_sha256=_opt_str(raw, "landuse_patch_sha256", ""),
         geog_data_path=_req_str(raw, "geog_data_path"),
         lai_source=_opt_str(raw, "lai_source", DomainProfile.lai_source),
         varsso_source=_opt_str(raw, "varsso_source", DomainProfile.varsso_source),

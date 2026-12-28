@@ -13,6 +13,7 @@ uv run av-wrf check
 - `profiles/domains/*.yaml`: computational and published spherical Lambert
   geometry, vertical stretching, `terrain_elevations_m` checkpoints, and
   `geog_data_path` (mount WPS static geography at `/opt/av-wrf/geog`).
+- [Land-use corrections](landuse/README.md) are pinned by the domain and applied before geogrid.
 - `profiles/science/*.yaml`: frozen WRF v4.8 physics and dynamics parameters.
 - `profiles/sources/*.yaml`: WPS boundary cadence (`interval_seconds`), target
   grid spacing after any remapping, WPS table, metgrid level counts, mirrors,

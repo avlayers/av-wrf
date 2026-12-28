@@ -4,8 +4,10 @@ import re
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import yaml
@@ -21,6 +23,7 @@ from scripts.forecast_dispatch import (  # noqa: E402
     post_repository_dispatch,
 )
 from scripts.forecast_job import (  # noqa: E402
+    GEOG_CACHE_KEY,
     ForecastJob,
     load_targets,
     native_timeout_s,
@@ -146,6 +149,22 @@ class TestForecastSelect(unittest.TestCase):
         self.assertIn("+".join(self.target.families), job.solver_label)
         self.assertEqual(job.volume, self.target.volume)
         self.assertEqual(job.timeout_minutes, timeout_minutes(self.target.estimate_minutes))
+
+    def test_landuse_patch_keys_only_prepared_and_solved_bundles(self) -> None:
+        for digest in ("", "a" * 64, "b" * 64):
+            domain = replace(self.bundle.domain, landuse_patch_sha256=digest)
+            bundle = replace(self.bundle, domain=domain)
+            with patch("scripts.forecast_select.load_bundle", return_value=bundle):
+                job = self._select(self.trigger)
+            self.assertEqual(job.geog_cache_key, GEOG_CACHE_KEY)
+            if digest:
+                self.assertIn(digest, job.inputs_cache_key)
+                self.assertIn(digest, job.wrfout_cache_key)
+            else:
+                token = job.cycle_partition.replace("/", "_")
+                prefix = f"forecast-{job.product_id}-{token}-{job.attempt}"
+                self.assertEqual(job.inputs_cache_key, f"{prefix}-inputs")
+                self.assertEqual(job.wrfout_cache_key, f"{prefix}-wrfout")
 
     def test_manifest_rejects_a_short_restore(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

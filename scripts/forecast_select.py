@@ -124,11 +124,23 @@ def _job(
     cycle: str,
     attempt: str,
 ) -> ForecastJob:
-    origin, partition = _resolved_origin(
-        config_dir, target.product_id, now, cycle=cycle, cron=target.schedule_cron_utc
+    bundle = load_bundle(config_dir, target.product_id)
+    cron = target.schedule_cron_utc
+    if cron != bundle.product.schedule_cron_utc:
+        raise ValueError(
+            f"Operations schedule {cron!r} must equal the product schedule "
+            f"{bundle.product.schedule_cron_utc!r}"
+        )
+    origin = (
+        validate_cycle(config_dir, target.product_id, cycle, now)
+        if cycle
+        else latest_cycle(config_dir, target.product_id, now, cron=cron)
     )
+    _iso, partition = parse_cycle_arg(origin, bundle.product)
     budget = timeout_minutes(target.estimate_minutes)
     token = partition.replace("/", "_")
+    if bundle.domain.landuse_patch_sha256:
+        token = f"{bundle.domain.landuse_patch_sha256}-{token}"
     prefix = f"forecast-{target.product_id}-{token}-{attempt}"
     return ForecastJob(
         product_id=target.product_id,
@@ -150,24 +162,6 @@ def _job(
         consumer_environment=target.consumer_environment,
         notify=target.notify,
     )
-
-
-def _resolved_origin(
-    config_dir: Path, product_id: str, now: datetime, *, cycle: str, cron: str
-) -> tuple[str, str]:
-    bundle = load_bundle(config_dir, product_id)
-    if cron != bundle.product.schedule_cron_utc:
-        raise ValueError(
-            f"Operations schedule {cron!r} must equal the product schedule "
-            f"{bundle.product.schedule_cron_utc!r}"
-        )
-    origin = (
-        validate_cycle(config_dir, product_id, cycle, now)
-        if cycle
-        else latest_cycle(config_dir, product_id, now, cron=cron)
-    )
-    _iso, partition = parse_cycle_arg(origin, bundle.product)
-    return origin, partition
 
 
 def _choose_targets(

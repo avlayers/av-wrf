@@ -32,6 +32,7 @@ from av_wrf.core import (
     validate_vertical_column,
 )
 from av_wrf.runner.forcing_recipe import ForcingRecipe
+from av_wrf.runner.landuse import read_landuse_patch
 from av_wrf.runner.mirrors import ForcingSubset, forcing_subset, resolve_forcing_window
 
 
@@ -134,9 +135,12 @@ def load_bundle(config_root: Path, product_id: str) -> LoadedBundle:
 
     product = parse_product_spec(read("products", product_id, "product_id"))
     require_path_segment(product.model_id, "model_id")
+    domain = parse_domain_profile(read("profiles/domains", product.domain_profile))
+    if domain.landuse_patch_sha256:
+        read_landuse_patch(config_root, domain)
     return LoadedBundle(
         product=product,
-        domain=parse_domain_profile(read("profiles/domains", product.domain_profile)),
+        domain=domain,
         science=parse_science_profile(read("profiles/science", product.science_profile)),
         primary_source=parse_forcing_profile(
             read("profiles/sources", product.primary_source_profile)

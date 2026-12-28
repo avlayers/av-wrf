@@ -44,6 +44,7 @@ DECLARED_MARKDOWN: frozenset[str] = frozenset(
         "docs/science.md",
         "config/README.md",
         "config/comparisons/README.md",
+        "config/landuse/README.md",
         "docker/README.md",
         "docker/patches/README.md",
         "vendor/producer-contract/README.md",
