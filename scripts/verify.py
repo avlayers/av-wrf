@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     _run_step("ruff-lint", ["ruff", "check"])
     _run_step("ruff-format", ["ruff", "format", "--check"])
     _run_step("mypy-strict", ["mypy"])
-    _run_step("pytest", ["pytest"])
+    # Keep module fixtures on one worker and leave focused pytest runs single-process.
+    _run_step("pytest", ["pytest", "-n", "2", "--dist=loadfile"])
     if shutil.which("git") and (ROOT / ".git").exists():
         _run_step("git-whitespace-check", ["git", "diff", "--check", _EMPTY_TREE])
     print("verify: ALL GATES PASSED")

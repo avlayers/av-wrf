@@ -25,7 +25,7 @@ from av_wrf.contracts import (  # noqa: E402
     ZARR_SCHEMA_VERSION,
 )
 from av_wrf.runner import check_all_products  # noqa: E402
-from scripts.check_repo import IGNORED_NAMES  # noqa: E402
+from scripts.check_repo import repo_files  # noqa: E402
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 FENCE_RE = re.compile(r"```[\s\S]*?```")
@@ -139,9 +139,7 @@ def check_markdown_files(repo: Path) -> list[str]:
         )
 
     found_md: set[str] = set()
-    for md in sorted(repo.rglob("*.md")):
-        if any(p in IGNORED_NAMES for p in md.relative_to(repo).parts):
-            continue
+    for md in sorted(path for path in repo_files(repo) if path.match("*.md")):
         rel = md.relative_to(repo).as_posix()
         found_md.add(rel)
         if rel not in DECLARED_MARKDOWN:

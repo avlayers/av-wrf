@@ -86,6 +86,7 @@ def _stage_attempt_with_t2(
     origin_iso: str,
     attempt_id: str,
     t2_val: float,
+    post_oci_digest: str | None = None,
 ) -> str:
     manifest = BuildManifest("sha256:" + "b" * 64, "wrf-sha", "wps-sha", (), "gcc", "openmpi")
     win = resolve_cycle_window(b.product, b.output, origin_iso)
@@ -119,6 +120,7 @@ def _stage_attempt_with_t2(
         build_synthetic_wrf_baseline(b.domain, origin_iso, base_unix),
         stream_leads(),
         "solver",
+        post_oci_digest,
     )
     return win.cycle_partition
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-from collections.abc import Iterator
+import shutil
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -13,15 +13,9 @@ from unittest.mock import patch
 import pytest
 from scripts.forecast_select import cycle_published
 
-from av_wrf.codecs import build_synthetic_wrf_baseline, build_synthetic_wrf_step
 from av_wrf.contracts import (
-    BuildManifest,
-    CompMass2D,
     DiagnosticsReceipt,
-    RawWrfStepInput,
     ReadyReceipt,
-    Slab2DF32,
-    SolverReceipt,
     format_iso_utc,
     parse_iso_utc,
 )
@@ -33,86 +27,52 @@ from av_wrf.runner import (
     json_bytes,
     load_bundle,
     load_run_lock,
-    plan_product_cycle,
     publish_cycle_receipt,
     published_cycle_prefix,
-    put_idempotent,
     recover_committed_cycle,
-    solver_receipt_key,
 )
-from av_wrf.runner.post import _same_diagnostics_physics, _stage_cycle
+from av_wrf.runner.post import _same_diagnostics_physics
 from tests.integration import stage_sparse_config
+from tests.integration.test_publish_recovery import _stage_attempt_with_t2
 
 CONFIG = Path(__file__).resolve().parents[2] / "config"
 
 
-def _published_fixture(
-    tmp_path: Path,
-) -> tuple[Path, LoadedBundle, LocalFileStore, str, ReadyReceipt]:
+type _Published = tuple[Path, LoadedBundle, LocalFileStore, str, ReadyReceipt]
+
+
+def _published_fixture(tmp_path: Path) -> _Published:
     cfg = tmp_path / "cfg"
     product_id = stage_sparse_config(CONFIG, cfg)
     bundle = load_bundle(cfg, product_id)
     store = LocalFileStore(tmp_path / "store")
     origin = f"2026-11-12T{bundle.product.publish_origin_hour_utc:02d}:00:00Z"
-    manifest = BuildManifest("sha256:" + "b" * 64, "wrf-sha", "wps-sha", (), "gcc", "openmpi")
-    window = resolve_cycle_window(bundle.product, bundle.output, origin)
-    _, lock = plan_product_cycle(
-        cfg,
-        store,
-        product_id=product_id,
-        publish_origin_utc=origin,
-        attempt_id="att-recover",
-        mpi_ranks=4,
-        build_manifest=manifest,
-        geog_bundle_sha256="a" * 64,
-        bundle=bundle,
-    )
-    solver = SolverReceipt(
-        product_id,
-        window.cycle_partition,
-        "att-recover",
-        bundle.config_sha256,
-        manifest.oci_digest,
-        "a" * 64,
-        (("gfs.f000", "f0"),),
-        (("wrfout_d01_00", "w0"),),
-    )
-    put_idempotent(
-        store,
-        solver_receipt_key(product_id, window.cycle_partition, "att-recover"),
-        json_bytes(solver.to_doc()),
-    )
-    base_unix = int(parse_iso_utc(origin).timestamp())
-    ny, nx = bundle.domain.e_sn - 1, bundle.domain.e_we - 1
-
-    def stream_leads() -> Iterator[RawWrfStepInput]:
-        for hour, valid in zip(window.lead_hours, window.valid_times_utc, strict=True):
-            step = build_synthetic_wrf_step(bundle.domain, valid, base_unix + hour * 3600, hour)
-            yield dataclasses.replace(
-                step,
-                t2_k=CompMass2D(Slab2DF32.from_values(ny, nx, [285.0] * (ny * nx))),
-            )
-
-    _stage_cycle(
-        store,
-        bundle,
-        lock,
-        window,
-        build_synthetic_wrf_baseline(bundle.domain, origin, base_unix),
-        stream_leads(),
-        "solver",
-        "sha256:" + "c" * 64,
+    part = _stage_attempt_with_t2(
+        cfg, store, bundle, origin, "att-recover", 285.0, post_oci_digest="sha256:" + "c" * 64
     )
     receipt = publish_cycle_receipt(
         cfg,
         store,
         product_id=product_id,
-        cycle_partition=window.cycle_partition,
+        cycle_partition=part,
         attempt_id="att-recover",
         bundle=bundle,
         now_utc_iso="2026-11-12T00:30:00Z",
     )
-    return cfg, bundle, store, window.cycle_partition, receipt
+    return cfg, bundle, store, part, receipt
+
+
+@pytest.fixture(scope="module")
+def pristine_cycle(tmp_path_factory: pytest.TempPathFactory) -> _Published:
+    return _published_fixture(tmp_path_factory.mktemp("recovery"))
+
+
+@pytest.fixture
+def published(tmp_path: Path, pristine_cycle: _Published) -> _Published:
+    # Faults corrupt receipts and delete shards, so each recovery gets a private store.
+    cfg, bundle, _, part, receipt = pristine_cycle
+    root = shutil.copytree(cfg.parent / "store", tmp_path / "store")
+    return cfg, bundle, LocalFileStore(root), part, receipt
 
 
 def _ready_key(receipt: ReadyReceipt) -> str:
@@ -133,8 +93,8 @@ def test_recover_absent_returns_none(tmp_path: Path) -> None:
     assert recover_committed_cycle(store, bundle, window.cycle_partition) is None
 
 
-def test_recover_missing_diagnostics_is_not_absent(tmp_path: Path) -> None:
-    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+def test_recover_missing_diagnostics_is_not_absent(published: _Published) -> None:
+    _, bundle, store, part, receipt = published
     diag_key = f"{published_cycle_prefix(receipt.model_id, part)}/_diagnostics.json"
     raw = store.get_bytes(diag_key)
     assert raw is not None
@@ -145,8 +105,8 @@ def test_recover_missing_diagnostics_is_not_absent(tmp_path: Path) -> None:
     assert store.get_bytes(_latest_key(receipt)) == before
 
 
-def test_recover_missing_shard_is_not_absent(tmp_path: Path) -> None:
-    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+def test_recover_missing_shard_is_not_absent(published: _Published) -> None:
+    _, bundle, store, part, receipt = published
     shard_key = f"{published_cycle_prefix(receipt.model_id, part)}/{receipt.zarr_relpath}"
     shard_key = f"{shard_key}/{receipt.shard_sha256s[0][0]}"
     raw = store.get_bytes(shard_key)
@@ -158,8 +118,8 @@ def test_recover_missing_shard_is_not_absent(tmp_path: Path) -> None:
     assert store.get_bytes(_latest_key(receipt)) == before
 
 
-def test_recover_corrupt_ready_is_not_absent(tmp_path: Path) -> None:
-    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+def test_recover_corrupt_ready_is_not_absent(published: _Published) -> None:
+    _, bundle, store, part, receipt = published
     key = _ready_key(receipt)
     _, token = store.get_with_token(key)
     assert token is not None
@@ -191,22 +151,23 @@ def test_recover_corrupt_ready_is_not_absent(tmp_path: Path) -> None:
         ("shard_sha256s", (("wrong", "0" * 64),)),
     ),
 )
-def test_recover_rejects_metadata_mutations(tmp_path: Path, field: str, value: object) -> None:
-    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+def test_recover_rejects_metadata_mutations(
+    published: _Published, field: str, value: object
+) -> None:
+    _, bundle, store, part, receipt = published
     key = _ready_key(receipt)
-    original, token = store.get_with_token(key)
-    assert original is not None and token is not None
+    _, token = store.get_with_token(key)
+    assert token is not None
     mutated = ReadyReceipt.from_doc({**receipt.to_doc(), field: value})
-    mutated_token = store.compare_and_swap(key, json_bytes(mutated.to_doc()), token)
+    store.compare_and_swap(key, json_bytes(mutated.to_doc()), token)
     before = store.get_bytes(_latest_key(receipt))
     with pytest.raises((FileNotFoundError, ValueError)):
         recover_committed_cycle(store, bundle, part, publish_origin_utc=receipt.publish_origin_utc)
     assert store.get_bytes(_latest_key(receipt)) == before
-    store.compare_and_swap(key, original, mutated_token)
 
 
-def test_recover_valid_fixture_returns_current(tmp_path: Path) -> None:
-    _, bundle, store, part, receipt = _published_fixture(tmp_path)
+def test_recover_valid_fixture_returns_current(published: _Published) -> None:
+    _, bundle, store, part, receipt = published
     before = store.get_bytes(_latest_key(receipt))
     result = recover_committed_cycle(
         store,
@@ -222,8 +183,8 @@ def test_recover_valid_fixture_returns_current(tmp_path: Path) -> None:
     assert store.get_bytes(_latest_key(receipt)) == before
 
 
-def test_gate_restores_a_pointer_lost_after_ready(tmp_path: Path) -> None:
-    _, bundle, store, _, receipt = _published_fixture(tmp_path)
+def test_gate_restores_a_pointer_lost_after_ready(published: _Published) -> None:
+    _, bundle, store, _, receipt = published
     before = store.get_bytes(_latest_key(receipt))
     store.delete_prefix(_latest_key(receipt))
     now = "2026-11-12T00:30:00Z"
@@ -232,8 +193,10 @@ def test_gate_restores_a_pointer_lost_after_ready(tmp_path: Path) -> None:
     assert advance_committed_latest(store, bundle, receipt, now_utc_iso=now) == "current"
 
 
-def test_gate_repairs_a_lagging_pointer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    cfg, bundle, store, _, receipt = _published_fixture(tmp_path)
+def test_gate_repairs_a_lagging_pointer(
+    published: _Published, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg, bundle, store, _, receipt = published
     before = store.get_bytes(_latest_key(receipt))
     # The pointer still names the previous day's cycle.
     key = _latest_key(receipt)
@@ -268,9 +231,9 @@ def test_gate_repairs_a_lagging_pointer(tmp_path: Path, capsys: pytest.CaptureFi
 
 
 def test_gate_pointer_fault_still_drops_the_cycle(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    published: _Published, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cfg, bundle, _, _, receipt = _published_fixture(tmp_path)
+    cfg, bundle, _, _, receipt = published
     uri = (tmp_path / "store").as_uri()
     origin = receipt.publish_origin_utc
     product = bundle.product.product_id

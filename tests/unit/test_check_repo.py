@@ -42,16 +42,12 @@ class TestCheckRepoHarness(unittest.TestCase):
             # 1. Dumping-ground utils.py is rejected
             bad_utils = clone / "src" / "av_wrf" / "core" / "utils.py"
             bad_utils.write_text("x = 1\n", encoding="utf-8")
-            self.assertTrue(any("utils.py" in e and "FIX:" in e for e in audit_repo(clone)))
-            bad_utils.unlink()
 
             # 2. Hardcoding a configured product ID in Dockerfile is rejected
             first_prod = sorted((clone / "config" / "products").glob("*.yaml"))[0].stem
             dockerfile = clone / "docker" / "Dockerfile"
             orig_df = dockerfile.read_text(encoding="utf-8")
             dockerfile.write_text(orig_df + f'\n# CMD ["check", "--product", "{first_prod}"]\n')
-            self.assertTrue(any("hardcoded region/product" in e for e in audit_repo(clone)))
-            dockerfile.write_text(orig_df, encoding="utf-8")
 
             # 3. Upward DAG, relative import, E501, B905 zip, mutable dataclass, & type-ignore
             grid_py = clone / "src" / "av_wrf" / "core" / "grid.py"
@@ -72,8 +68,15 @@ class TestCheckRepoHarness(unittest.TestCase):
                 + "# pmtiles\n_ = os.environ\n_ = eval('1')\n",
                 encoding="utf-8",
             )
-            errs2 = audit_repo(clone)
+            # 4. Unauthorized edit to vendor/producer-contract fails SHA-256 lock
+            schema = clone / "vendor" / "producer-contract" / "wrf-zarr-v3.schema.json"
+            schema.write_text(schema.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+            errors = audit_repo(clone)
+            self.assertTrue(any("utils.py" in e and "FIX:" in e for e in errors))
             for token in (
+                "hardcoded region/product",
+                "SHA-256 mismatch",
                 "layer violation",
                 "relative import",
                 "exceeds 100 cols",
@@ -88,13 +91,7 @@ class TestCheckRepoHarness(unittest.TestCase):
                 "environ",
                 "pmtiles",
             ):
-                self.assertTrue(any(token in e for e in errs2), msg=f"Missing check for {token}")
-            grid_py.write_text(orig_grid, encoding="utf-8")
-
-            # 4. Unauthorized edit to vendor/producer-contract fails SHA-256 lock
-            schema = clone / "vendor" / "producer-contract" / "wrf-zarr-v3.schema.json"
-            schema.write_text(schema.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-            self.assertTrue(any("SHA-256 mismatch" in e for e in audit_repo(clone)))
+                self.assertTrue(any(token in e for e in errors), msg=f"Missing check for {token}")
 
 
 if __name__ == "__main__":
