@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -95,14 +96,26 @@ class _Publication:
         )
 
 
-@pytest.fixture
-def publication(tmp_path: Path, destination: tuple[ObjectStore, LocalFileStore]) -> _Publication:
-    store, backend = destination
+@pytest.fixture(scope="module")
+def staged_attempt(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, LoadedBundle, str]:
+    tmp_path = tmp_path_factory.mktemp("diagnostics")
     config = tmp_path / "config"
     bundle = load_bundle(config, stage_sparse_config(ROOT / "config", config))
     stage = LocalFileStore(tmp_path / "stage")
     origin = f"2026-11-12T{bundle.product.publish_origin_hour_utc:02d}:00:00Z"
     part = _stage_attempt_with_t2(config, stage, bundle, origin, "attempt-a", 285.0)
+    return config, bundle, part
+
+
+@pytest.fixture
+def publication(
+    tmp_path: Path,
+    destination: tuple[ObjectStore, LocalFileStore],
+    staged_attempt: tuple[Path, LoadedBundle, str],
+) -> _Publication:
+    config, bundle, part = staged_attempt
+    stage = LocalFileStore(shutil.copytree(config.parent / "stage", tmp_path / "stage"))
+    store, backend = destination
     ready = publish_cycle_receipt(
         config,
         store,

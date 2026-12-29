@@ -1,6 +1,7 @@
 """Audit a receipt-backed forecast and saved WRF radiation with tiny local fixtures."""
 
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -60,8 +61,11 @@ def _solver_receipt(ready: ReadyReceipt, files: tuple[Path, ...]) -> SolverRecei
     )
 
 
-@pytest.fixture
-def published_fixture(tmp_path: Path) -> tuple[ReadyReceipt, Path, int, int]:
+@pytest.fixture(scope="module")
+def published_fixture(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[ReadyReceipt, Path, int, int]:
+    tmp_path = tmp_path_factory.mktemp("audit")
     config = tmp_path / "config"
     product = stage_sparse_config(Path(__file__).resolve().parents[2] / "config", config)
     bundle = load_bundle(config, product)
@@ -179,11 +183,12 @@ def test_native_audit_requires_exact_hashed_times(
 def test_audit_resolves_downloaded_attempt_payload(
     tmp_path: Path, published_fixture: tuple[ReadyReceipt, Path, int, int]
 ) -> None:
-    ready, ready_path, _, _ = published_fixture
+    ready, source, _, _ = published_fixture
+    ready_path = tmp_path / "_ready.json"
     relative = f"attempts/{ready.attempt_id}/{'a' * 64}/forecast.zarr"
     destination = ready_path.parent / relative
     destination.parent.mkdir(parents=True)
-    (ready_path.parent / ready.zarr_relpath).rename(destination)
+    shutil.copytree(source.parent / ready.zarr_relpath, destination)
     ready_path.write_text(json.dumps(replace(ready, zarr_relpath=relative).to_doc()))
     assert main([str(ready_path), "--output", str(tmp_path / "report.json")]) == 0
     ready_path.write_text(json.dumps(replace(ready, zarr_relpath="../forecast.zarr").to_doc()))

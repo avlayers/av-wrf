@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,6 +136,15 @@ def _workflow_choice_line(line: str, product_ids: set[str]) -> bool:
     )
 
 
+def repo_files(repo: Path) -> Iterator[Path]:
+    """Prune ignored directories before scanning large local forecasts and environments."""
+    for root, dirs, names in repo.walk():
+        dirs[:] = [name for name in dirs if name not in IGNORED_NAMES]
+        for name in names:
+            if name not in IGNORED_NAMES and (root / name).is_file():
+                yield root / name
+
+
 def _check_no_hardcoded_regions(repo: Path, errors: list[str]) -> None:
     region_tokens = _configured_region_tokens(repo)
     if not region_tokens:
@@ -143,9 +153,7 @@ def _check_no_hardcoded_regions(repo: Path, errors: list[str]) -> None:
     word_pat = re.compile(r"\b(" + "|".join(ordered) + r")\b", re.IGNORECASE)
     exempt = {"docs/reference.md", "THIRD_PARTY_NOTICES.txt"}
     product_ids = _allowlisted_product_ids(repo)
-    for path in sorted(repo.rglob("*")):
-        if not path.is_file() or any(p in IGNORED_NAMES for p in path.relative_to(repo).parts):
-            continue
+    for path in sorted(repo_files(repo)):
         rel = path.relative_to(repo).as_posix()
         if rel.startswith(("config/", "vendor/")) or rel in exempt or path.suffix == ".lock":
             continue
